@@ -1,8 +1,12 @@
 {
   "format": 1,
   "addons": {
+    "gs_cloud": 41,
+    "gs_core": 56,
+    "gs_map": 34,
     "gs_mobile": 1,
     "gs_team": 6,
-    "gs_ui": 19
+    "gs_ui": 19,
+    "zee_weapons": 7
   }
 }

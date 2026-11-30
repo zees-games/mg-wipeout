@@ -692,15 +692,7 @@ func _build_camera() -> void:
 	third_person = game.view_rules.resolve(third_person)
 
 	_place_camera()
-
-	# The weather's look: rain on a stormy course, each strike drawn on its tick.
-	if weather == null and game != null:
-		weather = WoWeatherView.new()
-		weather.name = "Weather"
-		weather.stage = game.stage
-		weather.camera = camera
-		weather.tick_fn = game.current_tick
-		add_child(weather)
+	_dress_camera()
 
 
 ## Puts the camera where this view mode wants it, rebuilding the rig if the mode changed. A [GSCameraBoom] in third

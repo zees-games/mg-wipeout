@@ -1650,10 +1650,8 @@ func _lay_out_weapons(sides_in: int, stream: GSRandomStream) -> void:
 	pickups.clear()
 	var areas := stage.drop_areas()
 	var pool := _weapon_pool()
-
 	if areas.is_empty() or pool.is_empty():
 		return
-
 	for i in range(config.finale_weapons_per_side * maxi(sides_in, 2)):
 		var area: Dictionary = areas[stream.next_range_i(0, areas.size() - 1)]
 		var size: Vector2 = area["size"]
@@ -1673,18 +1671,21 @@ func _lay_out_weapons(sides_in: int, stream: GSRandomStream) -> void:
 ## plus the two melee weapons, because a prop and a hammer are this round's whole idea.
 func _weapon_pool() -> Array[StringName]:
 	var out: Array[StringName] = []
-
 	if not config.weapon_pool.is_empty():
 		for id in config.weapon_pool:
 			out.append(StringName(id))
 		return out
-
 	out.append_array([
 		ZeeWeaponIds.REVOLVER, ZeeWeaponIds.SMG, ZeeWeaponIds.CARBINE, ZeeWeaponIds.RIFLE,
 		ZeeWeaponIds.SHOTGUN, ZeeWeaponIds.DRUM_SHOTGUN, ZeeWeaponIds.MARKSMAN,
 		ZeeWeaponIds.LAUNCHER, ZeeWeaponIds.HATCHET, ZeeWeaponIds.MALLET,
 	])
 	return out
+
+
+## [method _weapon_pool] for the client's view warm (wo_client_view.gd).
+func weapon_pool() -> Array[StringName]:
+	return _weapon_pool()
 
 
 static func _shuffle(items: Array, stream: GSRandomStream) -> void:
@@ -1710,7 +1711,6 @@ func _clear_props() -> void:
 
 	for pickup_id: int in pickups.keys():
 		pickup_taken.emit(pickup_id, &"")
-
 	pickups.clear()
 
 

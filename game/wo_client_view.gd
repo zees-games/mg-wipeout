@@ -67,6 +67,8 @@ var console: GSConsoleController = null
 var weapons: ZeeWeaponRig = null
 
 var view_model: ZeeViewModel = null
+## True once [method WoClient._warm_weapon_views] has run (once per client).
+var _views_warmed: bool = false
 
 var net: GSNetManager = null
 
@@ -466,3 +468,32 @@ func _suspend_input(suspended: bool) -> void:
 ## Whether the pointer is the game's: captured. A menu frees it and the platform takes it back.
 func _pointer_ours() -> bool:
 	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+
+## What the new camera draws besides the world: the weather's look (rain on a stormy course, each
+## strike drawn on its tick) and, once, the weapon views warmed under the cover.
+func _dress_camera() -> void:
+	if weather == null and game != null:
+		weather = WoWeatherView.new()
+		weather.name = "Weather"
+		weather.stage = game.stage
+		weather.camera = camera
+		weather.tick_fn = game.current_tick
+		add_child(weather)
+	_warm_weapon_views()
+
+
+## Builds each weapon that can lie about once on a hidden view model under the loading cover
+## ([ZeeWeaponViewWarm] holds the gate's `weapons` reason until done), so the first pickup of a gun
+## neither loads its model nor compiles its materials mid-race. The hands only exist from the first
+## pickup on, so the warm copies a bare [ZeeViewModel], which is what [method _arm_locally] builds.
+func _warm_weapon_views() -> void:
+	if _views_warmed or camera == null or game == null:
+		return
+	_views_warmed = true
+	var like := ZeeViewModel.new()
+	var warm := ZeeWeaponViewWarm.new()
+	warm.name = "WeaponViewWarm"
+	if not warm.begin(gate, camera, like, ZeeWeaponViewWarm.arts_for(game.weapon_pool()), GSLoadBudget.loader_threads_usable()):
+		warm.free()
+	like.free()

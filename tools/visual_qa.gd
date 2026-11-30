@@ -21,7 +21,7 @@ const SECONDS := {"idle": 2.0, "walk": 2.4, "run": 2.0, "crouch": 2.0, "jump": 1
 const FIRE_EVERY := 0.5
 ## bone_pop limit in a fire clip whose arm swings or throws: a real strike turns the forearm about 1700 deg/s.
 const STRIKE_POP_DEG := 130.0
-## The weapons the game hands out when its weapon_pool is empty (`WOGame._weapon_pool`); a pool set in config is not read here.
+## The weapons the game hands out when its weapon_pool is empty (`WoGame._weapon_pool`); a pool set in config is not read here.
 const DEFAULT_POOL: Array[StringName] = [ZeeWeaponIds.REVOLVER, ZeeWeaponIds.SMG, ZeeWeaponIds.CARBINE, ZeeWeaponIds.RIFLE, ZeeWeaponIds.SHOTGUN, ZeeWeaponIds.DRUM_SHOTGUN, ZeeWeaponIds.MARKSMAN, ZeeWeaponIds.LAUNCHER, ZeeWeaponIds.HATCHET, ZeeWeaponIds.MALLET]
 
 var _figure: WoFigure = null
