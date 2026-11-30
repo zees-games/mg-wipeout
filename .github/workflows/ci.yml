@@ -19,7 +19,7 @@ on:
 
 jobs:
     validate:
-        uses: gamespice-platform/ci/.github/workflows/validate.yml@v1.4.3  # v1.4.2 plus the source-lock restore (validate/resolve-deps/package); back to @v1 once the tag moves
+        uses: gamespice-platform/ci/.github/workflows/validate.yml@v1.4.6  # first tag with check-gd-perf (ci/efficiency/gd-perf-hot.txt); the floating v1 tag predates it
         with:
             efficiency: true
             hygiene: true
