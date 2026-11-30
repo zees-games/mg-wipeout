@@ -131,26 +131,9 @@ func _read_directory(root: String) -> int:
 ## unchanged (GSMapDocCache, keyed by the file's stamp and the document format): every catalogue load used to parse
 ## every course again, and a converted course is a few hundred kilobytes of JSON.
 static func _load_doc(path: String, file: String) -> Variant:
+	var parse := func(text: String, origin: String) -> GSResult: return WoCourseDoc.parse_json(text, origin)
 	var salt := "%s|%d" % [WoCourseDoc.KIND_COURSE, WoCourseDoc.FORMAT]
-	var stamp := GSMapDocCache.stamp(path)
-	var out: Variant = GSMapDocCache.lookup(path, salt, stamp)
-	if out == null:
-		var text := FileAccess.get_file_as_string(path)
-		if text.is_empty():
-			out = "empty or unreadable"
-		else:
-			var parsed := WoCourseDoc.parse_json(text, file)
-			if parsed.ok:
-				out = parsed.value
-			else:
-				out = parsed.error.message
-				# WARN: a server is running without a course somebody installed, and the mapper
-				# needs the sentence. Not ERROR: every other course still plays.
-				GSLog.warn(CHANNEL, "a document was refused", {
-					"file": file, "why": parsed.error.message, "detail": parsed.error.detail,
-				})
-		GSMapDocCache.store(path, salt, out, stamp)
-	return (out as Dictionary).duplicate(true) if out is Dictionary else out
+	return GSMapDocCache.load_doc(path, file, salt, parse, CHANNEL, "a document was refused")
 
 
 func _add(doc: Dictionary, origin: String) -> bool:
