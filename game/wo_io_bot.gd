@@ -120,6 +120,8 @@ func _bake() -> void:
 	var copies := links.stop_bodies(_world, _world.get("io"))
 	bodies.append_array(copies)
 	var baked := nav.bake_in_background(_world, _agent, 0, bodies)
+	# join again once this mesh lands: a teleport enabled mid-bake found no entry on the empty mesh
+	_joined = false
 	links.free_stop_bodies(copies)
 	links.restore(undo)
 	if not baked.ok:

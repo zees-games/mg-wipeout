@@ -106,7 +106,9 @@ func _course(doc: Dictionary, id: StringName, plan: Dictionary) -> void:
 	var finished_at := -1.0
 	for i in range(int(limit * TICK_RATE)):
 		game.simulate(TICK)
-		if i % 64 == 63:
+		# 64 ticks a frame, but a tick a frame while the stand-in's mesh rebakes: the parse is sliced per frame and
+		# the bake lands on a later one, so batched ticks would stand it still for 64 times as long as a server does
+		if i % 64 == 63 or (game._io_bot != null and not game._io_bot.nav.is_ready()):
 			await get_tree().process_frame
 		var at := bot.controller.state.position
 		if at.distance_to(last) < 10.0:
