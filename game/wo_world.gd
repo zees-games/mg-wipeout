@@ -288,7 +288,10 @@ static func build(spec: Dictionary, physics: Object) -> StaticBody3D:
 ## The map's own world through gs-map's [GSMapWorld] (models, entity logic, volumes); [param hooks] is what the
 ## game plugs in (damage, move, event, send). The stage sets the bodies' layer. Null with a line when the files
 ## or the source document are missing.
-static func build_io(spec: Dictionary, hooks: Dictionary, authoritative: bool, draw: bool, rate: int) -> GSMapWorld:
+## [param defer]: build everything but the meshes now (GSMapWorld option defer_draw), for a drawing client whose
+## build is sliced; the caller then draws them with [method GSMapSlicedBuild.world_draw]. The build order is the same.
+static func build_io(spec: Dictionary, hooks: Dictionary, authoritative: bool, draw: bool, rate: int,
+		defer: bool = false) -> GSMapWorld:
 	var mesh_id := str(spec.get("mesh", ""))
 	var prefix := prefix_of(mesh_id)
 
@@ -307,6 +310,7 @@ static func build_io(spec: Dictionary, hooks: Dictionary, authoritative: bool, d
 		"authoritative": authoritative, "rate": rate, "map_id": mesh_id,
 		# Ambient players on the dummy driver leave their playbacks and streams alive at exit.
 		"environment": false, "surfaces": _surfaces, "draw": draw, "lightmap": draw, "props": draw, "sounds": draw and GSAudioSink.device_present(),
+		"defer_draw": defer,
 	})
 
 	if not built.ok:

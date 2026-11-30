@@ -1,7 +1,6 @@
-extends "headless_io_rig.gd"
+extends "headless_io_deferred.gd"
 
 const WoCatalogue := preload("../game/wo_catalogue.gd")
-const WoCourseIo := preload("../game/wo_course_io.gd")
 const WoWorld := preload("../game/wo_world.gd")
 const WoEvents := preload("../game/net/wo_events.gd")
 
@@ -25,10 +24,6 @@ const COURSES := {
 	&"wo_sweet_course": {"sections": 10, "checks": 41, "lava": false, "ladders": false, "rejects": 0, "gun": "breakable"},
 }
 
-var _expect_sections := 1
-var _expect_checks := 7
-
-
 func _ready() -> void:
 	GSLog.set_level(GSLog.Level.ERROR)
 	_run.call_deferred()
@@ -48,6 +43,9 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
 			only = arg.substr(7)
+
+	if only == "" and catalogue.courses.has(&"wo_oaks_course"):
+		await _deferred_draw_section(catalogue.courses[&"wo_oaks_course"])
 
 	for id: StringName in COURSES:
 		if only != "" and String(id) != only:

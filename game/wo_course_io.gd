@@ -36,7 +36,7 @@ var _posed: int = NO_BASE
 
 ## Builds the world of the `world` piece [param spec]; null with a line when it would not.
 func build(spec: Dictionary, p_stage_id: StringName, hooks: Dictionary, p_authoritative: bool,
-		draw: bool, p_rate: int) -> GSMapWorld:
+		draw: bool, p_rate: int, defer_draw: bool = false) -> GSMapWorld:
 	stage_id = p_stage_id
 	authoritative = p_authoritative
 	rate = p_rate
@@ -50,16 +50,25 @@ func build(spec: Dictionary, p_stage_id: StringName, hooks: Dictionary, p_author
 	if not p_authoritative:
 		wired.erase("send_fn")
 
-	world = WoWorld.build_io(spec, wired, p_authoritative, draw, p_rate)
+	world = WoWorld.build_io(spec, wired, p_authoritative, draw, p_rate, draw and defer_draw)
 	return world
 
 
 ## Switches the map's brushes to their state again: the world layer put on every body after the map's start
-## undid the ones it had switched off (a spawn wall that is off until a timer closes it).
+## undid the ones it had switched off (a spawn wall that is off until a timer closes it). A world built with
+## defer_draw then gets its meshes, sliced behind the closed load gate (--map_slice_ms=0 draws in one frame).
 func reseat_brushes() -> void:
 	for e: GSMapEntity in world.io.entities:
 		if e is GSMapToggleBrush and e.node != null:
 			e._view_changed("enabled", e.enabled)
+
+	if world.draw_pending:
+		_draw_later(world)
+
+
+## Static, so a course freed while the meshes are drawn only ends the draw.
+static func _draw_later(w: GSMapWorld) -> void:
+	var _drew: bool = await GSMapSlicedBuild.world_draw(w)
 
 
 ## Names the movers' bodies, once the world is in the tree.

@@ -320,7 +320,7 @@ var _io_inbox: Array = []
 func _make_io_world(spec: Dictionary) -> Node3D:
 	io = WoCourseIo.new()
 	io.message.connect(func(peer: Variant, msg: Dictionary) -> void: io_message.emit(peer, msg))
-	var world := io.build(spec, id(), io_hooks, authoritative, draw_world, tick_rate)
+	var world := io.build(spec, id(), io_hooks, authoritative, draw_world, tick_rate, GSMapSlicedBuild.defers(self))
 
 	if world == null:
 		io = null

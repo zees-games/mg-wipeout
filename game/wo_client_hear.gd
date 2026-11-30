@@ -55,8 +55,16 @@ func _cull_world() -> void:
 	platform.detach_visibility()
 	var io: Object = game.stage.io if game.stage != null else null
 	var world: GSMapWorld = io.world if io != null else null
-	if world != null and world.visual != null and world.visual.is_inside_tree():
-		var _culled := platform.attach_visibility(world.mesh, world.visual)
+	if world == null or world.visual == null or not world.visual.is_inside_tree():
+		return
+
+	# A deferred world's meshes (what the culler hides) come over the next frames; cull once they are in.
+	if world.draw_pending:
+		if not world.deferred_drawn.is_connected(_cull_world):
+			var _later := world.deferred_drawn.connect(_cull_world, CONNECT_ONE_SHOT)
+		return
+
+	var _culled := platform.attach_visibility(world.mesh, world.visual)
 
 
 func _on_stage(stage_id: StringName, is_arena: bool) -> void:
