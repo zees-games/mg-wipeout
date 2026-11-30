@@ -5,8 +5,10 @@
     "gs_core": 56,
     "gs_map": 37,
     "gs_mobile": 1,
+    "gs_net": 30,
+    "gs_player_controller": 61,
     "gs_team": 6,
     "gs_ui": 19,
-    "zee_weapons": 9
+    "zee_weapons": 10
   }
 }
