@@ -128,8 +128,8 @@ func _read_directory(root: String) -> int:
 
 
 ## The checked document in [param path] (a copy), or why it was refused. Parsed once per process while the file is
-## unchanged (GSMapDocCache, keyed by the file's stamp and the document format): every catalogue load used to parse
-## every course again, and a converted course is a few hundred kilobytes of JSON.
+## unchanged (GSMapDocCache, keyed by the file's stamp and the document format), so a catalogue load does not parse
+## every course again; a converted course is a few hundred kilobytes of JSON.
 static func _load_doc(path: String, file: String) -> Variant:
 	var parse := func(text: String, origin: String) -> GSResult: return WoCourseDoc.parse_json(text, origin)
 	var salt := "%s|%d" % [WoCourseDoc.KIND_COURSE, WoCourseDoc.FORMAT]

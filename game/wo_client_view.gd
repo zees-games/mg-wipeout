@@ -485,8 +485,7 @@ func _dress_camera() -> void:
 
 ## Builds each weapon that can lie about once on a hidden view model under the loading cover
 ## ([ZeeWeaponViewWarm] holds the gate's `weapons` reason until done), so the first pickup of a gun
-## neither loads its model nor compiles its materials mid-race. The hands only exist from the first
-## pickup on, so the warm copies a bare [ZeeViewModel], which is what [method _arm_locally] builds (start_for's default look).
+## neither loads its model nor compiles its materials mid-race (why a bare view model: docs/comment-notes.md).
 func _warm_weapon_views() -> void:
 	if _views_warmed or camera == null or game == null:
 		return

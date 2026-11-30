@@ -1,8 +1,7 @@
 extends RefCounted
 
-## Releases the static caches the game and the family addons hold, for a suite to call just before it quits.
-## The mesh cache holds a built map's collision shapes and meshes, so a suite that built a map world otherwise ends
-## with "resources still in use at exit" (about 14k leaked shapes), which the runner counts as a failure.
+## Releases the static caches the game and the family addons hold, for a suite to call just before it quits,
+## so a suite that built a map world does not end with "resources still in use at exit" (docs/comment-notes.md).
 ## After it the statics are empty: a running game never calls it.
 
 const WoTextures := preload("wo_textures.gd")
