@@ -57,5 +57,6 @@ func _equals(other: GSNetInput) -> bool:
 	# By script, not a self preload: a script whose constant holds itself is never freed, nor all it loaded.
 	if other == null or other.get_script() != get_script():
 		return false
-	var their_move: GSFpsCommand = other.get(&"move")
-	return slot == int(other.get(&"slot")) and grab == bool(other.get(&"grab")) and move.equals(their_move)
+	var them: Variant = other
+	var their_move: GSFpsCommand = them.move
+	return slot == int(them.slot) and grab == bool(them.grab) and move.equals(their_move)
