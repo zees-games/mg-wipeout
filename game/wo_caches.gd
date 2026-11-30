@@ -12,7 +12,7 @@ const WoCourseBase := preload("wo_course_base.gd")
 
 
 static func release() -> void:
-	GSMapBspMesh.clear_cache()
+	GSMapBspMesh.release_statics()
 	WoTextures.forget_cache()
 	WoWorld.forget_cache()
 	WoPlayer.forget_cache()
@@ -23,5 +23,7 @@ static func release() -> void:
 	GSMenuKit.clear_cache()
 	GSPropBodyLook.clear_cache()
 	GSPropModel.clear_cache()
+	ZeeWeaponsStatics.release()
+	GSVoiceCodec.clear_registry()
 	GSLog.clear_cache()
 	GSRegistry.clear_cache()

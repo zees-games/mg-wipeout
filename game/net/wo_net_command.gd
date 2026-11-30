@@ -1,7 +1,5 @@
 extends GSNetInput
 
-const WoNetCommand := preload("wo_net_command.gd")
-
 ## One tick of a player's intent on the wire: a movement command and a weapon slot. The same command walks a player
 ## and flies a chopper. The game buttons ride in [member GSFpsCommand.buttons], ordered against the movement they
 ## were aimed with; the slot is its own field ([member WoPlayer.wanted_slot]).
@@ -56,5 +54,8 @@ func _neutralise() -> void:
 
 
 func _equals(other: GSNetInput) -> bool:
-	var them := other as WoNetCommand
-	return them != null and slot == them.slot and grab == them.grab and move.equals(them.move)
+	# By script, not a self preload: a script whose constant holds itself is never freed, nor all it loaded.
+	if other == null or other.get_script() != get_script():
+		return false
+	var their_move: GSFpsCommand = other.get(&"move")
+	return slot == int(other.get(&"slot")) and grab == bool(other.get(&"grab")) and move.equals(their_move)

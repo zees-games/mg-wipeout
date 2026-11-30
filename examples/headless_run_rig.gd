@@ -19,6 +19,7 @@ const WoPlayer := preload("../game/wo_player.gd")
 const WoProgress := preload("../game/wo_progress.gd")
 const WoRacer := preload("../game/wo_racer.gd")
 const WoSettings := preload("../game/wo_settings.gd")
+const WoCaches := preload("../game/wo_caches.gd")
 
 ## The simulation harness of headless_run: the tick, the world factory and the section counters.
 
@@ -29,6 +30,12 @@ var _sections_entered := 0
 var _sections_finished := 0
 
 var _worlds: Array[WoGame] = []
+
+
+## The suite ends with the static caches released, so no built world is still held at exit.
+func _report(expected := -1) -> void:
+	WoCaches.release()
+	super._report(expected)
 
 
 func _section(name: String) -> void:
