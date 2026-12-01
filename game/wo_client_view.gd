@@ -487,8 +487,20 @@ func _dress_camera() -> void:
 ## Builds each weapon that can lie about once on a hidden view model under the loading cover
 ## ([ZeeWeaponViewWarm] holds the gate's `weapons` reason until done), so the first pickup of a gun
 ## neither loads its model nor compiles its materials mid-race (why a bare view model: docs/comment-notes.md).
+## On zee API 13+ nothing is held at the start of a race, so start_split holds no gate: the pool's
+## models load into ZeeModelCache on threads and each view is built at its first pickup
+## (`--cl_weapon_views_deferred=0` restores the full build under the cover).
 func _warm_weapon_views() -> void:
 	if _views_warmed or camera == null or game == null:
 		return
 	_views_warmed = true
+	if GSAddonApi.build_level("zee_weapons") >= WEAPON_VIEWS_SPLIT_LEVEL:
+		var warm_script: Script = ZeeWeaponViewWarm  # by name below, so an older zee pack still parses
+		var held: Array[StringName] = []  # perf-lint: allow alloc once per session (nothing is held at the start)
+		var _split: bool = warm_script.call(&"start_split", gate, camera, held, game.weapon_pool())  # perf-lint: allow dynamic_call once per session
+		return
 	var _started := ZeeWeaponViewWarm.start_for(gate, camera, game.weapon_pool())
+
+
+## zee-gs-weapons' API level with ZeeWeaponViewWarm.start_split.
+const WEAPON_VIEWS_SPLIT_LEVEL := 13
