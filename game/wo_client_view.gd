@@ -479,6 +479,7 @@ func _dress_camera() -> void:
 		weather.stage = game.stage
 		weather.camera = camera
 		weather.tick_fn = game.current_tick
+		weather.pooled = game.config.bolt_pool
 		add_child(weather)
 	_warm_weapon_views()
 

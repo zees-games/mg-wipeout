@@ -3,6 +3,7 @@
   "addons": {
     "gs_cloud": 41,
     "gs_core": 56,
+    "gs_fx": 10,
     "gs_map": 40,
     "gs_mobile": 1,
     "gs_net": 30,

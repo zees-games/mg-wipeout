@@ -1,6 +1,8 @@
 extends "headless_run_flashlight.gd"
 ## Falling off, being knocked, and dying at once, and the gusts and lightning: what a course does to somebody on it.
 
+const WoWeatherView := preload("res://game/wo_weather_view.gd")
+
 
 func _test_the_knock() -> void:
 	_section("an arm throws whoever it meets, up and away")
@@ -146,4 +148,45 @@ func _test_the_weather() -> void:
 	_check(game.stage.strike(start, 300) != Vector3.ZERO and game.stage.strike(start, 301) == Vector3.ZERO,
 		"a strike throws whoever is under it, on its tick only")
 	_check(game.stage.strike(start + Vector3(10.0, 0.0, 0.0), 300) == Vector3.ZERO, "and nobody further away")
+	await _bolt_view(game, start, true)
+	await _bolt_view(game, start, false)
 	_finished()
+
+
+## The strike as drawn: pooled, ten strikes share one column and one light; not pooled, each
+## strike builds and frees its own, and the view is left as it started.
+func _bolt_view(game: Variant, start: Vector3, pooled: bool) -> void:
+	var tick := [299]
+	var view := WoWeatherView.new()
+	view.stage = game.stage
+	view.tick_fn = func() -> int: return tick[0]
+	view.pooled = pooled
+	add_child(view)
+	view.set_process(false)
+	var children := view.get_child_count()
+	# Each round waits out the pooled light's hold, so the next strike can reuse it.
+	var columns: Array = []
+	for _i in 10:
+		tick[0] = 299
+		view._process(0.0)
+		tick[0] = 300
+		view._process(0.0)
+		if view.bolt_count() != 1:
+			break
+		columns.append(view._bolts[0]["mesh"])
+		view._process(0.4)
+		await get_tree().create_timer(0.55).timeout
+	var label := "pooled" if pooled else "not pooled"
+	_check(columns.size() == 10 and view.bolt_count() == 0, "%s: ten strikes drawn and faded (%d)" % [label, columns.size()])
+	var first: Variant = columns[0] if not columns.is_empty() else null
+	if pooled:
+		var column := first as MeshInstance3D
+		_check(view.columns_built() == 1 and view.lights_built() <= 1 and columns.count(column) == 10,
+			"pooled: one column and at most one light serve them all (%d, %d)" % [view.columns_built(), view.lights_built()])
+		_check(column != null and not column.visible and is_equal_approx(column.global_position.y, start.y + 20.0),
+			"pooled: the column stood over the strike and is parked hidden")
+	else:
+		await get_tree().process_frame
+		_check(view.columns_built() == 0 and view.get_child_count() == children and not is_instance_valid(first),
+			"not pooled: each strike's nodes are freed (%d children)" % view.get_child_count())
+	view.queue_free()

@@ -6,7 +6,7 @@ extends "headless_run_falls.gd"
 
 const SECTIONS := 45
 
-const CHECKS := 261
+const CHECKS := 266
 
 
 func _ready() -> void:

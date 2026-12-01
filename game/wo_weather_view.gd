@@ -19,6 +19,23 @@ var _stormy: bool = false
 var _last_tick: int = -1
 var _bolts: Array[Dictionary] = []
 
+## Reuse the bolt's column and light from a gs-fx pool ([GSFxMeshPool], [GSFxLightPool], which
+## also keeps the flash under [GSFxLightBudget]'s cap). Off: build and free both per strike, the
+## old path. Set from [member WoConfig.bolt_pool] before the view enters the tree.
+var pooled: bool = true
+
+## A strike's flash lasts this long; the pooled light is held a little longer so its timer never
+## hands it to the next bolt while this one still fades it.
+const FLASH_SECONDS := 0.35
+const LIGHT_HOLD := 0.1
+const LIGHT_ENERGY := 16.0
+const LIGHT_RANGE := 30.0
+const LIGHT_COLOUR := Color(0.85, 0.9, 1.0)
+
+var _lights: GSFxLightPool = null
+var _columns: GSFxMeshPool = null
+static var _column_mesh: CylinderMesh = null
+
 ## The sky's brightness before a storm dimmed it, so it can be put back. -1: not dimmed.
 var _clear_sky: float = -1.0
 var _clear_light: float = -1.0
@@ -28,6 +45,16 @@ func _ready() -> void:
 	_weather = GSWeather.new()
 	_weather.name = "Rain"
 	add_child(_weather)
+	if pooled:
+		# top_level: the pools place their nodes by local position, so keep that the world's.
+		_lights = GSFxLightPool.new()
+		_lights.name = "BoltLights"
+		_lights.top_level = true
+		add_child(_lights)
+		_columns = GSFxMeshPool.new()
+		_columns.name = "BoltColumns"
+		_columns.top_level = true
+		add_child(_columns)
 
 
 ## The document that draws a stormy course: heavy rain, leaning with the course's gusts.
@@ -61,6 +88,10 @@ func _process(delta: float) -> void:
 	if stormy and camera != null:
 		_weather.advance(delta, camera.global_position)
 
+	# Fade the old bolts before drawing new ones, so a pooled node handed back this frame is
+	# never touched again by the bolt that had it.
+	_fade(delta)
+
 	var now := int(tick_fn.call()) if tick_fn.is_valid() else -1
 	if now > _last_tick and _last_tick >= 0 and now - _last_tick < 64:
 		for tick in range(_last_tick + 1, now + 1):
@@ -69,16 +100,33 @@ func _process(delta: float) -> void:
 				_draw_bolt(bolt["at"])
 	_last_tick = now
 
+
+func _fade(delta: float) -> void:
 	for index in range(_bolts.size() - 1, -1, -1):
 		var bolt: Dictionary = _bolts[index]
 		bolt["age"] = float(bolt["age"]) + delta
-		var fade := 1.0 - clampf(float(bolt["age"]) / 0.35, 0.0, 1.0)
-		(bolt["light"] as OmniLight3D).light_energy = 16.0 * fade
-		(bolt["mesh"] as MeshInstance3D).visible = fade > 0.4
+		var fade := 1.0 - clampf(float(bolt["age"]) / FLASH_SECONDS, 0.0, 1.0)
+		var light := bolt["light"] as OmniLight3D
+		var column := bolt["mesh"] as MeshInstance3D
 		if fade <= 0.0:
-			(bolt["light"] as Node).queue_free()
-			(bolt["mesh"] as Node).queue_free()
+			_end_bolt(light, column)
 			_bolts.remove_at(index)
+			continue
+		if light != null:
+			light.light_energy = LIGHT_ENERGY * fade
+		column.visible = fade > 0.4
+
+
+func _end_bolt(light: OmniLight3D, column: MeshInstance3D) -> void:
+	if _columns != null:
+		# The light pool takes its light back on its own timer.
+		_columns.release(column)
+		if light != null:
+			light.light_energy = 0.0
+		return
+	if light != null:
+		light.queue_free()
+	column.queue_free()
 
 
 ## A storm is dark: the sky and the sun down to under half, put back when it passes. The
@@ -109,8 +157,40 @@ func _sun() -> DirectionalLight3D:
 
 
 ## A bolt: a white column from the sky to the spot, and a flash of light round it.
+## Pooled, the column and light come from the gs-fx pools and the light may be null when
+## [GSFxLightBudget] is full (the column is still drawn).
 func _draw_bolt(at: Vector3) -> void:
+	var top := at + Vector3(0.0, 20.0, 0.0)
+	var flash_at := at + Vector3(0.0, 3.0, 0.0)
+	if _columns != null:
+		var pooled_column := _columns.acquire(bolt_mesh(), Transform3D(Basis.IDENTITY, top))
+		var pooled_light := _lights.flash(flash_at, LIGHT_COLOUR, LIGHT_ENERGY, LIGHT_RANGE, FLASH_SECONDS + LIGHT_HOLD)
+		_bolts.append({"mesh": pooled_column, "light": pooled_light, "age": 0.0})
+		return
+
 	var column := MeshInstance3D.new()
+	column.mesh = _new_bolt_mesh()
+	add_child(column)
+	column.global_position = top
+
+	var light := OmniLight3D.new()
+	light.omni_range = LIGHT_RANGE
+	light.light_energy = LIGHT_ENERGY
+	light.light_color = LIGHT_COLOUR
+	add_child(light)
+	light.global_position = flash_at
+
+	_bolts.append({"mesh": column, "light": light, "age": 0.0})
+
+
+## The column every pooled bolt shares, built once.
+static func bolt_mesh() -> CylinderMesh:
+	if _column_mesh == null:
+		_column_mesh = _new_bolt_mesh()
+	return _column_mesh
+
+
+static func _new_bolt_mesh() -> CylinderMesh:
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 0.08
 	mesh.bottom_radius = 0.2
@@ -122,19 +202,18 @@ func _draw_bolt(at: Vector3) -> void:
 	glow.emission_energy_multiplier = 6.0
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mesh.material = glow
-	column.mesh = mesh
-	add_child(column)
-	column.global_position = at + Vector3(0.0, 20.0, 0.0)
-
-	var light := OmniLight3D.new()
-	light.omni_range = 30.0
-	light.light_energy = 16.0
-	light.light_color = Color(0.85, 0.9, 1.0)
-	add_child(light)
-	light.global_position = at + Vector3(0.0, 3.0, 0.0)
-
-	_bolts.append({"mesh": column, "light": light, "age": 0.0})
+	return mesh
 
 
 func bolt_count() -> int:
 	return _bolts.size()
+
+
+## Columns the pool has built so far (0 when not pooled).
+func columns_built() -> int:
+	return _columns.built() if _columns != null else 0
+
+
+## Lights the pool has built so far (0 when not pooled).
+func lights_built() -> int:
+	return _lights.built() if _lights != null else 0

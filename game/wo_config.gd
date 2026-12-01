@@ -152,6 +152,11 @@ extends GSConfig
 @export_range(0.5, 20.0, 0.5) var strike_radius: float = 3.5
 @export_range(0.0, 400.0, 1.0) var strike_damage: float = 35.0
 
+## Whether a client draws each strike's column and flash from the gs-fx pools (reused, and the
+## flash counted against the dynamic-light cap). `--wo-bolt-pool=false` builds and frees both per
+## strike, the old path. Drawing only: no machine's simulation reads it.
+@export var bolt_pool: bool = true
+
 @export_group("The courses")
 
 ## Which courses this server may play, by id. Empty means every one it has.
