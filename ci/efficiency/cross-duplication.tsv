@@ -17,7 +17,6 @@ game/wo_catalogue.gd	32
 game/wo_client.gd	123
 game/wo_client_view.gd	36
 game/wo_course_doc.gd	30
-game/wo_figure.gd	67
 game/wo_game.gd	62
 game/wo_hud.gd	36
 game/wo_progress.gd	78
