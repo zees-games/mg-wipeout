@@ -10,7 +10,6 @@ game/net/wo_net_link.gd	120
 game/net/wo_player_net.gd	37
 game/net/wo_prop_net.gd	33
 game/net/wo_toy_net.gd	32
-game/wo_audio.gd	50
 game/wo_avatars.gd	50
 game/wo_catalogue.gd	32
 game/wo_client.gd	123

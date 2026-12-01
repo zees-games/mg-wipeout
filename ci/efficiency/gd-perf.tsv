@@ -117,8 +117,6 @@ game/wo_announcer.gd::screen_text::string_build	2
 game/wo_announcer.gd::tick::dynamic_call	3
 game/wo_audio.gd::_arm_direction::untyped_array	1
 game/wo_audio.gd::_bake_machinery::alloc	1
-game/wo_audio.gd::_bake_machinery::untyped_array	1
-game/wo_audio.gd::_flat::string_build	1
 game/wo_audio.gd::_hear_fall::untyped_array	1
 game/wo_audio.gd::_hear_pendulum::untyped_array	1
 game/wo_audio.gd::_hear_pusher::untyped_array	1
