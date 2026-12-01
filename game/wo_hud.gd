@@ -1,4 +1,4 @@
-extends CanvasLayer
+extends GSGameHud
 
 const WoGame := preload("wo_game.gd")
 const WoWeaponIcons := preload("wo_weapon_icons.gd")
@@ -43,7 +43,6 @@ const TOUCH_BLURB_LINES := 4.0
 const TOUCH_CHAT_WIDTH := 200.0
 const TOUCH_CHAT_HEIGHT := 94.0
 var _special: Label = null
-var _shout: Label = null
 
 ## The announcer's line under the course name ([method announce]), and the runner's place in
 ## the race over the progress bar ("3rd of 9").
@@ -51,14 +50,8 @@ var _ticker: Label = null
 var _place: Label = null
 var _ticker_for: float = 0.0
 
-## What a player who is out is looking at, and the keys that change it. Empty while playing.
-var watching_label: Label = null
 var _tilt_back: ColorRect = null
 var _tilt_fill: ColorRect = null
-var _root: Control = null
-
-## Seconds left of the big shouted line in the middle of the screen.
-var _shout_for: float = 0.0
 
 ## Damage feedback: the last health seen, and a flash that fades (a red wash and a shake of the bar).
 var _health_seen: float = -1.0
@@ -67,19 +60,11 @@ var _hurt_wash: ColorRect = null
 var _course_seen: int = 1
 const HURT_FLASH_SEC := 0.45
 
-## An administrator's `blind`, over the world and under the HUD's numbers: a blind takes the game away, not the
-## player's bearings, so the clock and phase still say they are in the round. But not under the progress bar, which a
-## blind hides. Black rather than white, which can hurt in a dark room.
-var blind_overlay: ColorRect = null
-
-## Seconds a blind takes to come down and to lift. Short, so it is unmistakably on, and not
-## instant, so it reads as something done to the screen rather than a frame dropped.
-const BLIND_FADE_SEC := 0.25
-
-const BLIND_COLOUR := Color(0.01, 0.01, 0.015)
-
 ## Seconds left at which the clock turns red.
 const LOW_CLOCK_SEC := 10.0
+
+## The [method changed] slot of the field line, formatted only when its numbers move.
+const FIELD_LINE := 0
 
 ## The course name's amber, which is also the glance pieces' highlight.
 const AMBER := Color(0.98, 0.78, 0.33)
@@ -96,10 +81,8 @@ static func piece_theme() -> Theme:
 	return t
 
 
-## The Escape menu, whose theme this HUD follows (gs-menu's `follow_hud`): it sets the theme on the HUD's root now
-## and at every change, and applies the player's HUD size. Duck-typed and called by name, for a client shell older
-## than gs-menu 7.
-var _menu: Object = null
+func _hud_theme() -> Theme:
+	return piece_theme()
 
 
 ## Where each HUD piece sits on a phone of [param view] pixels: touch buttons the right 290 px, Menu button the top left,
@@ -191,16 +174,6 @@ func _apply_touch_layout() -> void:
 	_place.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
-func follow_menu(menu: Object) -> void:
-	_menu = menu
-	_follow()
-
-
-func _follow() -> void:
-	if _root != null and _menu != null and _menu.has_method(&"follow_hud"):
-		_menu.call(&"follow_hud", _root, piece_theme())
-
-
 func bind(p_game: WoGame, p_player: WoPlayer) -> void:
 	game = p_game
 	player = p_player
@@ -213,7 +186,9 @@ func bind(p_game: WoGame, p_player: WoPlayer) -> void:
 
 
 func _build() -> void:
-	_build_root_and_blind()
+	_build_screen()
+	# First, so every widget added below draws over it. See [member blind_overlay].
+	_build_blind()
 
 	var size := 22
 
@@ -256,32 +231,7 @@ func _build() -> void:
 	# A dot rather than a cross. For the whole first half there is nothing to aim at, and in
 	# the second half every weapon in the pack has its own spread — so what a player needs is
 	# "the point I am looking at", which is one pixel.
-	_root.add_child(_make_crosshair())
-
-
-
-
-func _build_root_and_blind() -> void:
-	# A full-rect Control between the CanvasLayer and the labels: a CanvasLayer is not a Control and does not lay out
-	# its children, so anchors on a Label parented straight to one resolve against nothing and every label lands top-
-	# left on top of the others.
-	_root = Control.new()
-	_root.name = "Screen"
-	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_root)
-
-	# First, so every widget added below draws over it. Full rect on `_root`, which is full rect on a CanvasLayer:
-	# the whole viewport, with no safe-area inset leaving a frame of the world round the edge. See [member
-	# blind_overlay].
-	blind_overlay = ColorRect.new()
-	blind_overlay.name = "Blind"
-	blind_overlay.color = BLIND_COLOUR
-	blind_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	blind_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	blind_overlay.modulate.a = 0.0
-	blind_overlay.visible = false
-	_root.add_child(blind_overlay)
+	_root.add_child(dot_crosshair(func() -> bool: return player != null and is_instance_valid(player) and player.is_alive()))
 
 
 func _build_top_lines(size: int) -> void:
@@ -381,35 +331,6 @@ func _build_gun(size: int) -> void:
 	_field.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
-## gs-ui's GSCrosshair as a plain dot (no arms, no spread) where the host has it (API 14), else the old square.
-func _make_crosshair() -> Control:
-	if GSAddonApi.build_level("gs_ui") >= 14:
-		var shape: Variant = GSCrosshair
-		var cross := (shape as GDScript).new() as Control
-		cross.name = "Crosshair"
-		cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cross.set(&"length", 0.0)
-		cross.set(&"base_gap", 0.0)
-		cross.set(&"dot_radius", 3.0)
-		cross.set(&"colour", Color(1.0, 1.0, 1.0, 0.75))
-		cross.set(&"outline", false)
-		cross.set(&"dynamic", false)
-		cross.set(&"alive_source", func() -> bool: return player != null and is_instance_valid(player) and player.is_alive())
-		return cross
-
-	var dot := ColorRect.new()
-	dot.name = "Crosshair"
-	dot.color = Color(1.0, 1.0, 1.0, 0.75)
-	dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	dot.offset_left = -3.0
-	dot.offset_top = -3.0
-	dot.offset_right = 3.0
-	dot.offset_bottom = 3.0
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return dot
-
-
 ## The progress bar: how much of the course is behind you.
 func _build_tilt() -> void:
 	_tilt_back = ColorRect.new()
@@ -433,34 +354,6 @@ func _build_tilt() -> void:
 	_tilt_fill.offset_bottom = -30.0
 	_tilt_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_tilt_fill)
-
-
-func _label(size: int) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", size)
-	# An outline rather than a panel: this HUD is over a bright sky, dark water and a grey deck, and white or black
-	# alone is unreadable over one of them. Its colour and the words' are the menu theme's (a Label under the root
-	# takes them).
-	label.add_theme_constant_override("outline_size", 6)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(label)
-	return label
-
-
-## The spectator line, or an empty string to take it away. See [WoSpectate.line_for].
-func set_watching(text: String) -> void:
-	if watching_label != null:
-		watching_label.text = text
-
-
-## One line in the middle of the screen, for a few seconds. What a special announces itself
-## with, and what a round ending says.
-func shout(text: String, seconds: float = 3.5) -> void:
-	if _shout == null:
-		return
-
-	_shout.text = text
-	_shout_for = seconds
 
 
 ## The announcer's line, for a few seconds, under the course name. Newer replaces older.
@@ -530,9 +423,14 @@ func _process(delta: float) -> void:
 		_course_seen = number
 
 	if fighting:
-		_field.text = "%d still up" % game.alive_count()
+		var up := game.alive_count()
+		if changed(FIELD_LINE, -1 - up):
+			_field.text = "%d still up" % up
 	else:
-		_field.text = "%d across of %d" % [game.finished_count(), game.players.size()]
+		var across := game.finished_count()
+		var racing := game.players.size()
+		if changed(FIELD_LINE, across * 100000 + racing):
+			_field.text = "%d across of %d" % [across, racing]
 
 	_draw_ammo()
 	# The screen fit rescales the buttons after the HUD is built (a resize, a UI-size change): follow the cluster.
@@ -541,11 +439,7 @@ func _process(delta: float) -> void:
 
 	_draw_progress()
 
-	if _shout_for > 0.0:
-		_shout_for -= delta
-
-		if _shout_for <= 0.0:
-			_shout.text = ""
+	tick_shout(delta)
 
 
 ## A drop in health flashes the screen's edge red and shakes the bar for a moment.
@@ -572,17 +466,6 @@ func _feel_damage(health: float, delta: float) -> void:
 	vitals.offset_right = 24.0 + 340.0 + shake.x
 	vitals.offset_top = -262.0 + shake.y
 	vitals.offset_bottom = -206.0 + shake.y
-
-
-func present_blind(delta: float) -> void:
-	if blind_overlay == null:
-		return
-
-	var want := 1.0 if is_blind() else 0.0
-	blind_overlay.modulate.a = move_toward(
-		blind_overlay.modulate.a, want, maxf(delta, 0.0) / BLIND_FADE_SEC
-	)
-	blind_overlay.visible = blind_overlay.modulate.a > 0.0
 
 
 ## Whether the player this HUD follows is blinded.
