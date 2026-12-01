@@ -173,7 +173,7 @@ func _bolt_view(game: Variant, start: Vector3, pooled: bool) -> void:
 		view._process(0.0)
 		if view.bolt_count() != 1:
 			break
-		columns.append(view._bolts[0]["mesh"])
+		columns.append(view._bolts[0].mesh)
 		view._process(0.4)
 		await get_tree().create_timer(0.55).timeout
 	var label := "pooled" if pooled else "not pooled"

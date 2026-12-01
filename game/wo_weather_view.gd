@@ -17,7 +17,18 @@ var tick_fn: Callable = Callable()
 var _weather: GSWeather = null
 var _stormy: bool = false
 var _last_tick: int = -1
-var _bolts: Array[Dictionary] = []
+var _bolts: Array[_Bolt] = []
+
+
+## One strike on screen: its column, its flash (null when the light budget refused) and its age.
+class _Bolt:
+	var mesh: MeshInstance3D
+	var light: OmniLight3D
+	var age: float = 0.0
+
+	func _init(column: MeshInstance3D, flash: OmniLight3D) -> void:
+		mesh = column
+		light = flash
 
 ## Reuse the bolt's column and light from a gs-fx pool ([GSFxMeshPool], [GSFxLightPool], which
 ## also keeps the flash under [GSFxLightBudget]'s cap). Off: build and free both per strike, the
@@ -103,11 +114,11 @@ func _process(delta: float) -> void:
 
 func _fade(delta: float) -> void:
 	for index in range(_bolts.size() - 1, -1, -1):
-		var bolt: Dictionary = _bolts[index]
-		bolt["age"] = float(bolt["age"]) + delta
-		var fade := 1.0 - clampf(float(bolt["age"]) / FLASH_SECONDS, 0.0, 1.0)
-		var light := bolt["light"] as OmniLight3D
-		var column := bolt["mesh"] as MeshInstance3D
+		var bolt: _Bolt = _bolts[index]
+		bolt.age += delta
+		var fade := 1.0 - clampf(bolt.age / FLASH_SECONDS, 0.0, 1.0)
+		var light := bolt.light
+		var column := bolt.mesh
 		if fade <= 0.0:
 			_end_bolt(light, column)
 			_bolts.remove_at(index)
@@ -165,7 +176,7 @@ func _draw_bolt(at: Vector3) -> void:
 	if _columns != null:
 		var pooled_column := _columns.acquire(bolt_mesh(), Transform3D(Basis.IDENTITY, top))
 		var pooled_light := _lights.flash(flash_at, LIGHT_COLOUR, LIGHT_ENERGY, LIGHT_RANGE, FLASH_SECONDS + LIGHT_HOLD)
-		_bolts.append({"mesh": pooled_column, "light": pooled_light, "age": 0.0})
+		_bolts.append(_Bolt.new(pooled_column, pooled_light))
 		return
 
 	var column := MeshInstance3D.new()
@@ -180,7 +191,7 @@ func _draw_bolt(at: Vector3) -> void:
 	add_child(light)
 	light.global_position = flash_at
 
-	_bolts.append({"mesh": column, "light": light, "age": 0.0})
+	_bolts.append(_Bolt.new(column, light))
 
 
 ## The column every pooled bolt shares, built once.

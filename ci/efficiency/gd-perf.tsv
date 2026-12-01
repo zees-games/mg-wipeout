@@ -145,7 +145,7 @@ game/wo_catalogue.gd::<members>::untyped_array	6
 game/wo_catalogue.gd::_add::alloc	1
 game/wo_catalogue.gd::_add::string_build	3
 game/wo_catalogue.gd::_add::untyped_array	1
-game/wo_catalogue.gd::_read_directory::alloc	3
+game/wo_catalogue.gd::_read_directory::alloc	2
 game/wo_catalogue.gd::_read_directory::string_build	2
 game/wo_catalogue.gd::_workshop_doc::alloc	2
 game/wo_catalogue.gd::_workshop_doc::dynamic_call	1
@@ -436,8 +436,6 @@ game/wo_course_pose.gd::tile_warning::untyped_array	1
 game/wo_course_pose.gd::transform_of::string_build	1
 game/wo_course_pose.gd::transform_of::untyped_array	2
 game/wo_figure.gd::describe::untyped_array	1
-game/wo_figure.gd::hold::dynamic_call	1
-game/wo_figure.gd::set_motion::untyped_array	1
 game/wo_game.gd::<members>::untyped_array	5
 game/wo_game.gd::_advance_grabs::alloc	1
 game/wo_game.gd::_advance_grabs::singleton_lookup	1
@@ -709,9 +707,7 @@ game/wo_weapon_layer.gd::describe::untyped_array	1
 game/wo_weapon_layer.gd::drop_dead::alloc	1
 game/wo_weapon_layer.gd::throw_for::alloc	1
 game/wo_weapon_layer.gd::tick::emit_in_loop	1
-game/wo_weather_view.gd::_draw_bolt::alloc	1
 game/wo_weather_view.gd::_process::dynamic_call	2
-game/wo_weather_view.gd::_process::untyped_array	1
 game/wo_weather_view.gd::_sun::node_lookup	1
 game/wo_weather_view.gd::_sun::singleton_lookup	1
 game/wo_weather_view.gd::doc_for::alloc	3
