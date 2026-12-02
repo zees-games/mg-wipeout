@@ -143,6 +143,9 @@ func _end_bolt(light: OmniLight3D, column: MeshInstance3D) -> void:
 ## A storm is dark: the sky and the sun down to under half, put back when it passes. The
 ## first render had rain falling out of a bright clear sky, which reads as a bug.
 func _dim(stormy: bool) -> void:
+	# Only a change of weather needs the sun and sky (finding the light walks the whole tree).
+	if stormy == (_clear_sky >= 0.0):
+		return
 	var world := get_viewport().world_3d if is_inside_tree() else null
 	var env := world.environment if world != null else null
 	var sun := _sun()
