@@ -1,6 +1,7 @@
 extends RefCounted
 
 const WoPaths := preload("wo_paths.gd")
+const WoPhotoSurfaces := preload("wo_photo_surfaces.gd")
 
 ## The prototype textures every surface is drawn with, and the grid that stands in when they are missing: a pattern of
 ## a known size is what tells a player how far a jump is. A role, not a colour. Kenney's Prototype Textures 1.0, CC0
@@ -82,6 +83,30 @@ const LINE := 0.70
 ## Where a texture set is looked for. A missing directory is a supported state.
 static var TEXTURE_DIR := WoPaths.rebase("res://textures/prototype")
 
+## Draw every role from gs-map's photographic surfaces (the addon's own free textures), tinted by the role's colour so
+## what moves or throws you still reads at a glance; false, or a kind whose textures are missing, is the prototype grid below.
+static var photographic := true
+
+## The gs-map surface kind behind each role, and the tint that keeps the role's colour code on it.
+const PHOTO_KIND := {
+	Role.DECK: &"concrete_clean",
+	Role.PILLAR: &"metal",
+	Role.CANNON: &"concrete_clean",
+	Role.ARENA: &"stone_block",
+	Role.HAZARD: &"concrete_clean",
+	Role.SAFE: &"tile_white",
+}
+
+const PHOTO_TINT := {
+	Role.DECK: Color(1.0, 1.0, 1.0),
+	Role.PILLAR: Color(0.82, 0.86, 0.95),
+	Role.CANNON: Color(1.0, 0.62, 0.28),
+	Role.ARENA: Color(0.82, 0.76, 1.0),
+	Role.HAZARD: Color(0.95, 0.30, 0.26),
+	Role.SAFE: Color(0.60, 1.0, 0.80),
+}
+
+
 ## Built materials, by role. One per role for the whole map — a map is a few hundred
 ## boxes and a material each would be a few hundred shader compilations for one texture.
 static var _materials: Dictionary = {}
@@ -104,6 +129,12 @@ static func surface(role: Role, moving: bool = false) -> StandardMaterial3D:
 
 	if _materials.has(key):
 		return _materials[key]
+
+	if photographic:
+		var photo := WoPhotoSurfaces.build_material(PHOTO_KIND.get(role, &"concrete_clean"), PHOTO_TINT.get(role, Color.WHITE), moving)
+		if photo != null:
+			_materials[key] = photo
+			return photo
 
 	var material := StandardMaterial3D.new()
 	var texture := installed(role)
