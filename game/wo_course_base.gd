@@ -75,9 +75,8 @@ const TOY_KINDS: Array[StringName] = [&"ball", &"pin", &"barrel", &"tyre"]
 ## freed at frame end: a round can change course inside the netcode's tick, and freeing a body there frees something
 ## [GSNetManager.server_tick] may be walking.
 func build(p_doc: Dictionary) -> GSResult:
-	clear()
-
 	var checked := WoCourseDoc.validate(p_doc)
+	clear(checked.ok)
 
 	if not checked.ok:
 		return checked
@@ -121,10 +120,11 @@ func build(p_doc: Dictionary) -> GSResult:
 	return GSResult.success(self)
 
 
-func clear() -> void:
+func clear(keep_toys: bool = false) -> void:
 	for child in get_children():
-		remove_child(child)
-		child.queue_free()
+		if child != toys or not keep_toys:
+			remove_child(child)
+			child.queue_free()
 
 	pieces.clear()
 	forget_kinds()
@@ -137,7 +137,7 @@ func clear() -> void:
 	_confetti.clear()
 	doc = {}
 	_gate = null
-	toys = null
+	toys = toys if keep_toys else null
 	_posed_tick = -2147483648
 	_posed_time = -1.0
 
@@ -252,19 +252,20 @@ func _piece_node(kind: String, spec: Dictionary, role: WoTextures.Role) -> Node3
 	return null
 
 
-## The toys, on their own layer: `toy`, which the course, its machinery, the props and the
-## other toys stop and a person never does. A placement of a kind other than [constant TOY_KINDS]
-## is left out with a line, never refused: the course still plays.
+## The toys, on layer `toy` (the course, its machinery, props and toys stop them; a person never). A kind not in
+## [constant TOY_KINDS] is left out with a line. The box is made once: a rebuild's `clear(true)` keeps it to reuse toys.
 func _build_toys() -> void:
-	toys = GSPropBodyBox.new()
-	toys.name = "Toys"
+	if toys == null:
+		toys = GSPropBodyBox.new()
+		toys.name = "Toys"
+		toys.reuse_toys = true
+		add_child(toys)
 	toys.authoritative = authoritative
 	toys.draw = draw_world
 	if toy_rules != null:
 		toys.rules = toy_rules
 	toys.gravity = gravity
-	# In the water is lost: home it goes.
-	toys.kill_y = water_height() - 1.0
+	toys.kill_y = water_height() - 1.0  # In the water is lost: home it goes.
 	if physics != null:
 		toys.loose_layer = physics.layer_mask(&"toy")
 		toys.loose_mask = physics.collision_mask(&"toy")
@@ -272,7 +273,6 @@ func _build_toys() -> void:
 		toys.solid_mask = physics.collision_mask(&"world")
 		toys.footprint_layer = physics.layer_mask(&"footprint")
 		toys.aim_mask = physics.layer_mask(&"world") | physics.layer_mask(&"toy")
-	add_child(toys)
 	var catalogue := GSPropBodyCatalogue.stock()
 	toys.catalogue = catalogue
 	var placements: Array = []
