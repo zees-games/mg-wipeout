@@ -79,6 +79,10 @@ var _ladder_rides: Array[Dictionary] = []
 ## The ladder being climbed (gs-bot's step function), or null.
 var _climb: GSBotClimb = null
 var _hops_for: NavigationMesh = null
+## The map's hurt volumes (and bounds) [method _kill_ahead] tests, indexed once per world.
+var _hurt_for: GSMapWorld = null
+var _hurt_nodes: Array[GSMapVolumeNode] = []
+var _hurt_boxes: Array[AABB] = []
 var _ride := {}
 var _ride_ticks := 0
 
@@ -308,17 +312,17 @@ func _kill_ahead(feet: Vector3, toward: Vector3) -> bool:
 	if world == null or world.get("volumes") == null or toward.length() < 0.01:
 		return false
 	var probe := feet + toward.normalized() * KILL_LOOK
+	if _hurt_for != world:
+		_index_hurt(world as GSMapWorld)
 	var space: PhysicsDirectSpaceState3D = (_world as Node3D).get_world_3d().direct_space_state
 	var ground := -INF
 	var checked := false
-	for node: Object in world.get("volumes").get("nodes"):
-		var volume: Object = node.get("volume")
-		if str(volume.get("kind")) != "hurt" or not node.call("active"):
+	var finish := _finish.grow(1.0)
+	for i in _hurt_nodes.size():
+		var box: AABB = _hurt_boxes[i]
+		if probe.x < box.position.x or probe.x > box.end.x or probe.z < box.position.z or probe.z > box.end.z or box.position.y > feet.y + 2.0:
 			continue
-		var box: AABB = volume.call("bounds")
-		if _finish.grow(1.0).intersects(box) or box.has_point(feet) or box.grow(0.2).has_point(feet):
-			continue
-		if not (probe.x >= box.position.x and probe.x <= box.end.x and probe.z >= box.position.z and probe.z <= box.end.z) or box.position.y > feet.y + 2.0:
+		if not _hurt_nodes[i].active() or finish.intersects(box) or box.has_point(feet) or box.grow(0.2).has_point(feet):
 			continue
 		if not checked:
 			checked = true
@@ -332,6 +336,17 @@ func _kill_ahead(feet: Vector3, toward: Vector3) -> bool:
 			_avoided += 1
 			return true
 	return false
+
+
+## The map's hurt volumes and their bounds, read once per world (kind and bounds never change; `active` does).
+func _index_hurt(world: GSMapWorld) -> void:
+	_hurt_for = world
+	_hurt_nodes.clear()
+	_hurt_boxes.clear()
+	for node: GSMapVolumeNode in world.volumes.nodes:
+		if node.volume.kind == "hurt":
+			_hurt_nodes.append(node)
+			_hurt_boxes.append(node.volume.bounds())
 
 
 ## Climbs a ladder edge the path crosses: begins at its foot, then follows gs-bot's [GSBotClimb] to the top.
@@ -376,7 +391,9 @@ func _at_hop(feet: Vector3) -> bool:
 		_index_rides()
 	for hop in _hops:
 		var from: Vector3 = hop["from"]
-		if Vector2(from.x - feet.x, from.z - feet.z).length() < HOP_REACH and absf(from.y - feet.y) < 1.0 and _path_uses(hop):
+		var dx: float = from.x - feet.x
+		var dz: float = from.z - feet.z
+		if dx * dx + dz * dz < HOP_REACH * HOP_REACH and absf(from.y - feet.y) < 1.0 and _path_uses(hop):
 			return true
 	return false
 
