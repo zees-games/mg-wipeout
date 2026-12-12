@@ -33,6 +33,8 @@
 /addons/gs_mobile
 /addons/gs_console
 /addons/gs_fx
+# gs-net: native snapshot codec; without its library for this platform the GDScript path runs.
+# bootstrap-natives: gs-net v0.1.50 native/bin
 /addons/gs_net
 /addons/gs_server
 /addons/gs_game
