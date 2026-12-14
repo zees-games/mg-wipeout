@@ -39,6 +39,7 @@ func _test_the_client_settings() -> void:
 	escape.pressed = true
 	client.call("_unhandled_input", escape)
 	_check(settings != null and settings.is_open(), "and Escape opens them")
+	_check(not client.find_children("*", "GSMapImport", true, false).is_empty(), "a dropped map folder or zip is taken (GSMapImport is installed)")
 	settings.close()
 
 	# The Tab board, held: the menu's, drawn from the local world offline.
