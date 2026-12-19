@@ -405,6 +405,9 @@ func _start_workbench(world: WoGame) -> void:
 	var admin_permit := Callable()
 	if server != null and server.admins != null:
 		admin_permit = server.admins.uid_has_permission
+	workbench.restart_round_fn = func(_args: Variant) -> GSResult:
+		world.start()
+		return GSResult.success("round restarted")
 	workbench.permit_fn = func(actor: Variant, flag: String) -> bool:
 		return admin_permit.is_valid() and actor is String and bool(admin_permit.call(actor, flag))
 	workbench.account_permit_fn = workbench.permit_fn
