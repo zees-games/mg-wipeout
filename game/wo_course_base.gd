@@ -1245,7 +1245,7 @@ func respawn_point(checkpoint: int, seat: int = 0) -> Array:
 
 ## Where seat [param seat] of [param of] stands on the start pad: rows from the front a metre and a half apart, so
 ## twenty-four is four rows of six on a ten metre pad and nobody is inside anybody.
-func start_spot(seat: int, of: int) -> Array:
+func start_spot(seat: int, of: int) -> Array[Variant]:
 	var spawns := io_spawns()
 
 	if not spawns.is_empty():

@@ -38,4 +38,5 @@ static func make() -> GSMenuBindings:
 	keys.add(VIEW, &"bind_view", "First or third person", "F5", "General")
 	keys.add(ROAM, &"bind_roam", "Free camera while out (move keys fly, Sprint fast, Walk slow)", "G", "General")
 	keys.add(SCOREBOARD, &"bind_scoreboard", "Scoreboard (hold)", "Tab", "General")
+	GSGameMapEditMode.add_binding(keys)
 	return keys

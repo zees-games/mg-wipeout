@@ -1,4 +1,6 @@
 extends "wo_course_base.gd"
+
+const WoSpawnEdit := preload("wo_spawn_edit.gd")
 ## The crowd, stands, banners, screens and confetti beside a course: client-side meshes only, built from the document's `dressing`.
 
 
@@ -21,6 +23,11 @@ func show_on_screens(text: String) -> void:
 
 func screen_count() -> int:
 	return _screens.size()
+
+
+## The pen as an F9 edit left it ([WoSpawnEdit]); the base course's with none.
+func start_spot(seat: int, of: int) -> Array[Variant]:
+	return WoSpawnEdit.make_spot(self, seat, super(seat, of))
 
 
 func _process(delta: float) -> void:

@@ -419,7 +419,7 @@ func _start_workbench(world: WoGame) -> void:
 	var ambient_set := GSGameWorkbench.cvar_set(console, WoAmbience.cvar_types(), AMBIENT_KIND)
 	if ambient_set != null:
 		workbench.add_set(ambient_set, "Ambience (wo_ambient*)")
-	add_child(workbench)
+	world.WoSpawnEdit.wire(world, workbench, self, false)
 	var started := workbench.start(world.ensure_runtime())
 	# Off until the owner sets sv_workbench_remote 1; then flagged admins edit from a client.
 	if started.ok and net != null:

@@ -7,6 +7,7 @@ const WoIoBot := preload("wo_io_bot.gd")
 const WoPlayer := preload("wo_player.gd")
 const WoProgress := preload("wo_progress.gd")
 const WoRacer := preload("wo_racer.gd")
+const WoSpawnEdit := preload("wo_spawn_edit.gd")
 
 ## The ragdoll reaction a knockout at low health gets: a flight, not a fall. This game's own
 ## entry on gs-player-char's stock set, on the server (which picks it) and on the client (which
@@ -35,6 +36,8 @@ enum Phase {
 
 ## The course, or during a final death the arena. One node, rebuilt. See [method _begin_handover].
 var stage: WoCourse = null
+## F9 spawn editing over the stage ([WoSpawnEdit]), found by the stage through its parent; made when the first workbench wires it.
+var spawn_model: GSGameMapEditSpawns = null
 
 var props: GSPropSpawner = null
 
