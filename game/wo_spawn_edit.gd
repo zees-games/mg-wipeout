@@ -23,9 +23,9 @@ static func model_for(game: Node) -> GSGameMapEditSpawns:
 ## The course's start points: its io spawns, else the pen's centre.
 static func make_points(course: Node) -> Array[Variant]:
 	var out: Array[Variant] = []
-	var io: Array = course.io_spawns()
+	var io: Variant = course.io_spawns()
 	for i in io.size():
-		var spawn: Dictionary = io[i]
+		var spawn: Variant = io[i]
 		out.append({"id": "spawn_%d" % i, "pos": spawn["origin"], "yaw": course._yaw_of_spawn(float(spawn["yaw"])), "team": TEAM})
 	var start: Variant = course.doc.get("start")
 	if out.is_empty() and start is Dictionary and (start as Dictionary).has("at"):
@@ -39,11 +39,11 @@ static func make_spot(course: Node, seat: int, own: Array[Variant]) -> Array[Var
 	var model: GSGameMapEditSpawns = game.get("spawn_model") if game != null else null
 	if model == null or course.doc.is_empty():
 		return own
-	var list: Array[Dictionary] = model.spawn_list(TEAM, String(course.id()))
+	var list: Variant = model.spawn_list(TEAM, String(course.id()))
 	if list.is_empty():
 		return own
 	if not course.io_spawns().is_empty():
-		var point: Dictionary = list[seat % list.size()]
+		var point: Variant = list[seat % list.size()]
 		return [(point["pos"] as Vector3) + Vector3(0.0, 0.1, 0.0), float(point["yaw"])]
 	var start: Variant = course.doc.get("start")
 	if not start is Dictionary:
