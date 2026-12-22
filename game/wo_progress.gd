@@ -65,6 +65,8 @@ var durable_key_fn: Callable = Callable()
 ## World id -> the key their numbers are filed under, and back. Fixed at [method record]'s
 ## first reading for them.
 var _keys: Dictionary = {}
+## Keys that are only a world id, kept after [method leave] forgets [member _keys].
+var _unkept: Dictionary[StringName, bool] = {}
 var _ids: Dictionary = {}
 
 
@@ -103,6 +105,22 @@ static func _add(
 	def.unit = unit
 	def.publish = publish
 	out.stats.append(def)
+
+
+## The site boards over these numbers. Each holds a person's best visit; bots and people with no durable key are on none.
+const BOARD_ROWS := [
+	{"key": "wo.courses_finished", "stat": COURSES_FINISHED, "name": "Most courses finished", "description": "Courses finished in one visit.", "unit": "courses"},
+	{"key": "wo.courses_first", "stat": COURSES_FIRST, "name": "First across", "description": "Courses finished first, in one visit.", "unit": "courses"},
+	{"key": "wo.rounds_won", "stat": ROUNDS_WON, "name": "Most rounds won", "description": "Rounds won in one visit.", "unit": "rounds"},
+	{"key": "wo.finale_wins", "stat": FINALE_WINS, "name": "Final word", "description": "Final deaths won in one visit.", "unit": "rounds"},
+]
+# By path: a gs-stats from before boards has no such file.
+const BOARDS_SCRIPT := "res://addons/gs_stats/runtime/gs_stats_boards.gd"
+
+
+## For gs-leaderboard's export_site_defs; null without the addons.
+static func boards() -> Variant:
+	return load(BOARDS_SCRIPT).definitions(BOARD_ROWS) if ResourceLoader.exists(BOARDS_SCRIPT) else null
 
 
 ## What a player can earn, as rules over [method schema]'s numbers. A rule over a stat nothing reports never unlocks
@@ -210,6 +228,10 @@ func setup(directory: String, report: bool) -> GSResult:
 	feed = GSStatsEventFeed.new(stats)
 	feed.key_of = func(id: Variant) -> StringName: return _key(StringName(str(id)))
 	feed.is_bot = func(id: Variant) -> bool: return players.has(id) and (players[id] as WoPlayer).is_bot
+
+	if ResourceLoader.exists(BOARDS_SCRIPT):
+		var site_boards: GDScript = load(BOARDS_SCRIPT)
+		site_boards.attach(stats, BOARD_ROWS, func(k: StringName) -> bool: return not _unkept.has(k))
 
 	var counted := stats.start()
 
@@ -344,6 +366,10 @@ func _key(player_id: StringName) -> StringName:
 
 	_keys[player_id] = key
 	_ids[key] = player_id
+
+	if key == player_id:
+		_unkept[key] = true
+
 	return key
 
 

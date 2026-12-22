@@ -1,0 +1,46 @@
+{
+	"format": "gs-leaderboard-defs",
+	"version": 1,
+	"boards": [
+		{
+			"key": "wo.courses_finished",
+			"scope": {},
+			"name": "Most courses finished",
+			"description": "Courses finished in one visit.",
+			"kind": "SCORE",
+			"decimals": 0,
+			"unit": "courses",
+			"visible": true
+		},
+		{
+			"key": "wo.courses_first",
+			"scope": {},
+			"name": "First across",
+			"description": "Courses finished first, in one visit.",
+			"kind": "SCORE",
+			"decimals": 0,
+			"unit": "courses",
+			"visible": true
+		},
+		{
+			"key": "wo.rounds_won",
+			"scope": {},
+			"name": "Most rounds won",
+			"description": "Rounds won in one visit.",
+			"kind": "SCORE",
+			"decimals": 0,
+			"unit": "rounds",
+			"visible": true
+		},
+		{
+			"key": "wo.finale_wins",
+			"scope": {},
+			"name": "Final word",
+			"description": "Final deaths won in one visit.",
+			"kind": "SCORE",
+			"decimals": 0,
+			"unit": "rounds",
+			"visible": true
+		}
+	]
+}
