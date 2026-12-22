@@ -6,7 +6,7 @@ extends "dedicated_late.gd"
 ## round is played by the stand-ins the module seats.
 
 const SECTIONS := 16
-const CHECKS := 122
+const CHECKS := 125
 
 
 func _ready() -> void:
@@ -150,6 +150,7 @@ func _test_the_module_loads() -> void:
 	var module := _module()
 	_check(game != null and game.match_node.round_ended.get_connections().any(func(c: Dictionary) -> bool: return (c["callable"] as Callable).get_method() == &"_report_round_points"),
 		"a round's end reports the players' app points")
+	_check_round_points_paid(_module())
 	_check(game != null and game.progress != null and game.progress.durable_key_fn.is_valid(),
 		"progress is filed under gs-game's stable stats key")
 	_check(module != null and module.get("net") != null and module.get("bridge") != null,
