@@ -36,5 +36,7 @@ jobs:
             bundle: true
             native: true
             pack-deny: 'tmcdev(?:games)?\.net|x-tmc-dev'
+            # The vendored copy of zee's guns: the zee pack a player gets carries the same files (~113 MB twice).
+            pack-exclude-dirs: 'low-poly-guns arms melee attachments ammo'
         secrets:
             DEPS_TOKEN: ${{ secrets.GS_DEPS_TOKEN }}

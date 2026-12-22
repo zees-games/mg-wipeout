@@ -5,6 +5,8 @@ extends RefCounted
 ## Hold paths in a `static var`, not a `const`: `load(WoPaths.rebase("res://props/wo_crate.tscn"))`.
 
 const _SELF := preload("wo_paths.gd")
+## One of zee's models, to tell whether a place holds them.
+const ZEE_PROBE := "assets/low-poly-guns/battle_rifle.glb"
 
 
 ## This game's content root: `res://` built in, the mount prefix delivered.
@@ -36,3 +38,21 @@ static func rebase_onto(path: String, here: String) -> String:
 		return path
 
 	return here.path_join(path.substr(6))
+
+
+## Where zee's models are for [code]ZeeModelCache.set_asset_root[/code]: this game's own `assets/` when they are in the build
+## (a checkout, a native build), else the zee pack's mount, which carries the same files. The published pack leaves its copy
+## out (.github/workflows/release.yml `pack-exclude-dirs`): every player downloaded those ~113 MB twice, once in each pack.
+static func art_root() -> String:
+	return art_root_in(root(), "res://gs_cloud/gamemann/zee-gs-weapons")
+
+
+## [method art_root], with both places given, so a test can point it at a mount of its own.
+static func art_root_in(own: String, mounts: String) -> String:
+	if ResourceLoader.exists(own.path_join(ZEE_PROBE)):
+		return own
+	var best := ""
+	for version in DirAccess.get_directories_at(mounts):
+		if version.naturalcasecmp_to(best) > 0 and ResourceLoader.exists(mounts.path_join(version).path_join(ZEE_PROBE)):
+			best = version
+	return mounts.path_join(best) if best != "" else own

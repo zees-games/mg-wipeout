@@ -43,7 +43,7 @@ func _ready() -> void:
 	# [b]zee-gs-weapons' art is this game's copy of it, wherever this game is mounted.[/b]
 	# `ZeeWeaponArtTable` names `res://assets/…`, and in a delivered pack that is the one place
 	# the art is not: every gun and the arms would load invisible, one WARN each.
-	ZeeModelCache.set_asset_root(WoPaths.root())
+	ZeeModelCache.set_asset_root(WoPaths.art_root())
 
 	var config := WoConfig.new()
 

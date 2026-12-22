@@ -7,4 +7,5 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 exec "$HERE/../gs-cloud/tools/publish_pack.sh" publish --source "$HERE" --id mg-wipeout \
     --host-addons "$HERE/../gs-server-deploy/addons.lock" --exclude-dir courses --exclude-dir cfg --exclude-dir worlds \
     --exclude-dir model-library --exclude-dir pbr-library --exclude-dir screenshots \
+    --exclude-dir assets/low-poly-guns --exclude-dir assets/ammo --exclude-dir assets/arms --exclude-dir assets/melee --exclude-dir assets/attachments \
     --lock "$HERE/content.lock.json" "$@"

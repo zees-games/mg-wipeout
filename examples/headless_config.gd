@@ -12,7 +12,7 @@ const WoWorld := preload("../game/wo_world.gd")
 const ROOT_ARG := "--cfgroot="
 var ROOT := _root()
 const GAME := "mg-wipeout"
-const CHECKS := 38
+const CHECKS := 40
 const SECTIONS := 5
 
 var _entered := 0
@@ -56,6 +56,7 @@ func _run() -> void:
 	var config := WoConfig.new()
 	var binder := WoConfig.make_binder(config)
 	binder.strict = true
+	_art_root()
 	_check(binder.load_layers().ok, "defaults load")
 	_every_site_skin_is_worn()
 	_check(binder.diff().is_empty(), "no diff at the code defaults")
@@ -196,3 +197,22 @@ func _templates(binder: GSGameConfigBinder) -> void:
 		if not FileAccess.file_exists("res://" + path) or FileAccess.get_file_as_string("res://" + path) != files[path]:
 			stale.append(path)
 	_check(stale.is_empty(), "the shipped files match the config (run addons/gs_game/qa/gs_game_cfg_templates.gd)", ",".join(stale))
+
+
+## A build without its own copy of zee's guns (the published pack) draws them from the zee pack's newest mount that holds them.
+func _art_root() -> void:
+	var paths := preload("../game/wo_paths.gd")
+	var pck := ROOT.path_join("zee.pck")
+	DirAccess.make_dir_recursive_absolute(ROOT)
+	var packer := PCKPacker.new()
+	packer.pck_start(pck)
+	# What ResourceLoader.exists looks for beside an imported model; 0.1.90 is a mount without the guns.
+	for version: String in ["0.1.9", "0.1.78"]:
+		packer.add_file_from_buffer("res://zee_mounts/%s/%s.import" % [version, paths.ZEE_PROBE], "[remap]\n".to_utf8_buffer())
+	packer.add_file_from_buffer("res://zee_mounts/0.1.90/pack.json", "{}".to_utf8_buffer())
+	packer.flush()
+	ProjectSettings.load_resource_pack(pck, false)
+	var found: String = paths.art_root_in("res://nowhere", "res://zee_mounts")
+	_check(found == "res://zee_mounts/0.1.78", "a pack without zee's guns takes them from the newest mount that has them (%s)" % found)
+	_check(paths.art_root_in("res://nowhere", "res://no_mounts") == "res://nowhere", "with no such mount the root stays the game's own")
+	DirAccess.remove_absolute(pck)
