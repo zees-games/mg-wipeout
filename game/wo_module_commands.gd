@@ -4,6 +4,8 @@ const WoServices := preload("wo_services.gd")
 const WoWorld := preload("wo_world.gd")
 const WoGame := preload("wo_game.gd")
 const WoVote := preload("wo_vote.gd")
+## By path, so the game still loads on a zee-gs-weapons older than API 20.
+const ZEE_GROUPS := "res://addons/zee_weapons/zee_weapon_groups.gd"
 
 ## The players' vote for the next course; null when it could not be built.
 var vote: WoVote = null
@@ -182,3 +184,11 @@ func _report_round_points(_number: int, _winner: int, outcome: int) -> void:
 func _wire_round_points(match_node: Node) -> void:
 	if match_node != null:
 		var _points: int = match_node.connect(&"round_ended", _report_round_points)
+
+
+## The zee-gs-weapons download groups a joining web client needs: the weapons that lie about here. None with a zee older than API 20, which has no groups.
+func addon_groups() -> Dictionary[String, Array]:
+	var out: Dictionary[String, Array] = {}  # perf-lint: allow alloc once, as a server starts
+	if ResourceLoader.exists(ZEE_GROUPS):
+		out["zee_weapons"] = (load(ZEE_GROUPS) as Script).call(&"join_groups", (game as WoGame).weapon_pool())  # perf-lint: allow all once, as a server starts
+	return out

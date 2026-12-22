@@ -3,6 +3,7 @@ extends GSGameCheckSuite
 ## Run: `godot --headless --path . res://examples/headless_config.tscn`.
 
 const WoConfig := preload("../game/wo_config.gd")
+const WoGame := preload("../game/wo_game.gd")
 const WoAvatars := preload("../game/wo_avatars.gd")
 const WoFigure := preload("../game/wo_figure.gd")
 const WoBlurb := preload("../game/wo_blurb.gd")
@@ -12,7 +13,7 @@ const WoWorld := preload("../game/wo_world.gd")
 const ROOT_ARG := "--cfgroot="
 var ROOT := _root()
 const GAME := "mg-wipeout"
-const CHECKS := 40
+const CHECKS := 41
 const SECTIONS := 5
 
 var _entered := 0
@@ -216,3 +217,13 @@ func _art_root() -> void:
 	_check(found == "res://zee_mounts/0.1.78", "a pack without zee's guns takes them from the newest mount that has them (%s)" % found)
 	_check(paths.art_root_in("res://nowhere", "res://no_mounts") == "res://nowhere", "with no such mount the root stays the game's own")
 	DirAccess.remove_absolute(pck)
+	var world := WoGame.new()
+	world.config = WoConfig.new()
+	var early: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://web_early_groups.json"))
+	var pool: Array[StringName] = world.weapon_pool()
+	var want := pool.map(func(id: StringName) -> String: return "zee-" + String(id))
+	var held: Array = early["zee_weapons"] if early is Dictionary else []
+	want.sort()
+	held.sort()
+	_check(held == want, "web_early_groups.json names the guns of every weapon this game hands out, no more: %s" % str(want))
+	world.free()
