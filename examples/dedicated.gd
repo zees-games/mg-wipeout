@@ -6,7 +6,7 @@ extends "dedicated_late.gd"
 ## round is played by the stand-ins the module seats.
 
 const SECTIONS := 16
-const CHECKS := 121
+const CHECKS := 122
 
 
 func _ready() -> void:
@@ -148,6 +148,8 @@ func _test_the_module_loads() -> void:
 	_check(loaded.ok, "the module loads into the server", loaded.error.message if not loaded.ok else "")
 
 	var module := _module()
+	_check(game != null and game.match_node.round_ended.get_connections().any(func(c: Dictionary) -> bool: return (c["callable"] as Callable).get_method() == &"_report_round_points"),
+		"a round's end reports the players' app points")
 	_check(game != null and game.progress != null and game.progress.durable_key_fn.is_valid(),
 		"progress is filed under gs-game's stable stats key")
 	_check(module != null and module.get("net") != null and module.get("bridge") != null,
@@ -633,17 +635,18 @@ func _rotation_switch_checks(catalogue, vote: Node, keep_b: Array) -> void:
 			and catalogue.in_rotation(&"rot_2"), "with no file every course is in the rotation")
 
 
-## The family cvar `stats_report` is registered, off, and turning it on makes the game's tracker report.
+## The family cvar `stats_report` is registered, on, and turning it on makes the game's tracker report.
 func _test_stats_report() -> void:
 	_section("stats_report")
 	var cv: GSConVar = server.console.find_cvar("stats_report")
 	var game_node := _module().get("game") as WoGame
 	var progress: Node = game_node.progress if game_node != null else null
-	_check(cv != null and cv.get_string() == "0", "stats_report is registered and off by default")
+	_check(cv != null and cv.get_string() == "1", "stats_report is registered and on by default")
 	_check(progress != null and progress.stats != null and not progress.stats.report_to_backbone,
 		"and the tracker does not report at boot")
 	if cv == null or progress == null:
 		return
+	var _zero := cv.set_value("0")
 	var _off := cv.set_value("1")
 	_check(not progress.stats.report_to_backbone, "on with no backbone client stays off, not a crash")
 

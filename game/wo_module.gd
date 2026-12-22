@@ -765,6 +765,7 @@ func _wire_armed(world: WoGame) -> void:
 ## An achievement is told to the one person who earned it, as a notice (which a client already draws in chat) rather
 ## than a new event kind. A stand-in never earns one.
 func _wire_progress(world: WoGame) -> void:
+	_wire_round_points(world.match_node)
 	if bridge == null:
 		return
 
