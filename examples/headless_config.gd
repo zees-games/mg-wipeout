@@ -3,6 +3,8 @@ extends GSGameCheckSuite
 ## Run: `godot --headless --path . res://examples/headless_config.tscn`.
 
 const WoConfig := preload("../game/wo_config.gd")
+const WoAvatars := preload("../game/wo_avatars.gd")
+const WoFigure := preload("../game/wo_figure.gd")
 const WoBlurb := preload("../game/wo_blurb.gd")
 const WoWorld := preload("../game/wo_world.gd")
 ## One directory per suite process (the probe child is handed its parent's): user:// is shared by
@@ -10,7 +12,7 @@ const WoWorld := preload("../game/wo_world.gd")
 const ROOT_ARG := "--cfgroot="
 var ROOT := _root()
 const GAME := "mg-wipeout"
-const CHECKS := 37
+const CHECKS := 38
 const SECTIONS := 5
 
 var _entered := 0
@@ -29,6 +31,22 @@ func _root() -> String:
 	return "user://wo_cfgtest_%d" % OS.get_process_id()
 
 
+## Every site skin (all eighteen) becomes a document the server accepts and is drawn by its own atlas; anything else is refused.
+func _every_site_skin_is_worn() -> void:
+	var wrong := PackedStringArray()
+	for letter in "abcdefghijklmnopqr":
+		var site := GSAvatar.make(&"builtin")
+		site.set_part(&"top", StringName("top.skin-" + letter))
+		var ours := WoAvatars.from_site(site)
+		var index := WoAvatars.skin_index(ours)
+		if index < 0 or not WoAvatars.schema().validate(ours).ok or not WoAvatars.SKIN_ATLASES[index].ends_with("texture-%s.png" % letter):
+			wrong.append(letter)
+	var unknown := GSAvatar.make(&"builtin")
+	unknown.set_part(&"top", &"top.skin-z")
+	_check(wrong.is_empty() and WoAvatars.from_site(unknown) == null
+		and WoAvatars.SKIN_ATLASES.slice(0, WoAvatars.STOCK_COUNT) == WoFigure.ATLASES, "every site skin a member can own is worn as itself", ", ".join(wrong))
+
+
 func _run() -> void:
 	if OS.get_cmdline_user_args().has("--probe"):
 		_probe()
@@ -39,6 +57,7 @@ func _run() -> void:
 	var binder := WoConfig.make_binder(config)
 	binder.strict = true
 	_check(binder.load_layers().ok, "defaults load")
+	_every_site_skin_is_worn()
 	_check(binder.diff().is_empty(), "no diff at the code defaults")
 	var keys := PackedStringArray()
 	for e: Dictionary in binder.schema():

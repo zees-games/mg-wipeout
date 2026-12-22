@@ -1,16 +1,44 @@
 extends RefCounted
 
 ## What a player looks like as a gs-user-avatar document: schema, stock avatar, and which skin a document asks for.
-## One slot: the six people [WoFigure] draws are six atlases on one mesh; side is a torso tint, the game's to decide.
-## Data only, so a server validates without the art; [constant SKINS] and `WoFigure.ATLASES` stay the same list.
+## One slot: the eighteen people [WoFigure] draws are eighteen atlases on one mesh; side is a torso tint, the game's to decide.
+## Data only, so a server validates without the art; [constant SKINS] and [constant SKIN_ATLASES] stay the same list.
 
 const SCHEMA_ID := &"wo_people"
 
 const SLOT_SKIN := &"skin"
 
-## The skins, in [code]WoFigure.ATLASES[/code] order. The letter is the kit's own.
+## All eighteen of the kit's people, so every site skin is drawn as itself. The letter is the kit's own.
+## The first [constant STOCK_COUNT] are [code]WoFigure.ATLASES[/code], in order.
 const SKINS: Array[StringName] = [
 	&"skin_a", &"skin_b", &"skin_c", &"skin_e", &"skin_f", &"skin_k",
+	&"skin_d", &"skin_g", &"skin_h", &"skin_i", &"skin_j", &"skin_l",
+	&"skin_m", &"skin_n", &"skin_o", &"skin_p", &"skin_q", &"skin_r",
+]
+
+## How many of [constant SKINS] a player with no avatar of their own is drawn from.
+const STOCK_COUNT := 6
+
+## The atlas of each of [constant SKINS], in the same order.
+const SKIN_ATLASES: Array[String] = [
+	"res://assets/kenney/characters/Textures/texture-a.png",
+	"res://assets/kenney/characters/Textures/texture-b.png",
+	"res://assets/kenney/characters/Textures/texture-c.png",
+	"res://assets/kenney/characters/Textures/texture-e.png",
+	"res://assets/kenney/characters/Textures/texture-f.png",
+	"res://assets/kenney/characters/Textures/texture-k.png",
+	"res://assets/kenney/characters/Textures/texture-d.png",
+	"res://assets/kenney/characters/Textures/texture-g.png",
+	"res://assets/kenney/characters/Textures/texture-h.png",
+	"res://assets/kenney/characters/Textures/texture-i.png",
+	"res://assets/kenney/characters/Textures/texture-j.png",
+	"res://assets/kenney/characters/Textures/texture-l.png",
+	"res://assets/kenney/characters/Textures/texture-m.png",
+	"res://assets/kenney/characters/Textures/texture-n.png",
+	"res://assets/kenney/characters/Textures/texture-o.png",
+	"res://assets/kenney/characters/Textures/texture-p.png",
+	"res://assets/kenney/characters/Textures/texture-q.png",
+	"res://assets/kenney/characters/Textures/texture-r.png",
 ]
 
 
@@ -49,7 +77,7 @@ static func stock_avatar(player_id: StringName) -> GSAvatar:
 
 
 static func stock_index(player_id: StringName) -> int:
-	return int(hash(String(player_id)) & 0x7fffffff) % SKINS.size()
+	return int(hash(String(player_id)) & 0x7fffffff) % STOCK_COUNT
 
 
 ## Which of [constant SKINS] a document asks for, or -1 for none this game has. -1 rather than a guess: another
@@ -61,7 +89,7 @@ static func skin_index(avatar: GSAvatar) -> int:
 	return SKINS.find(avatar.part_in(SLOT_SKIN))
 
 
-## A member's site avatar as one of this game's six people: their top's skin, when this game ships it (see
+## A member's site avatar as one of the kit's people: their top's skin (see
 ## `GSPlatformIdentity.avatar_translate_fn`). Null for a skin not drawn or a document that is not the site's; the
 ## member is then their stock person.
 static func from_site(foreign: GSAvatar) -> GSAvatar:
