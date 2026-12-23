@@ -1,4 +1,4 @@
-extends "wo_course_base.gd"
+extends "wo_course_route.gd"
 ## The course's zones (kill boxes, teleport pads, checkpoints, the finish) asked once a tick for every runner through
 ## gs-sim's `GSSimZones`. The script's own [method in_kill], [method teleport_at], [method checkpoint_at] and
 ## [method in_finish] answer without the library, when a developer overrides one, or for a runner moved since the ask.

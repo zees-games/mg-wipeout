@@ -43,6 +43,9 @@ enum Legs { HOPS, LADDERS }
 const HOP_NEAR: PackedFloat64Array = [HOP_REACH, LEG_END, LEG_HEIGHT]
 const LADDER_NEAR: PackedFloat64Array = [LADDER_REACH, LEG_END, LEG_HEIGHT]
 const LEG_HOOKS: PackedStringArray = ["_leg_script", "_path_uses"]
+## What `GSSimCourseWalk` replaces: a developer's own of any keeps the walk in script.
+const WALK_HOOKS: PackedStringArray = ["_next_point", "_next_script", "_into_teleport", "_teleport_script",
+	"_kill_ahead", "_hurt_script", "_index_hurt"]
 ## Metres ahead of the feet a hurt volume is looked for.
 const KILL_LOOK := 1.3
 ## Ticks held at a kill edge before the edge is given up, and ticks another mesh point is walked to in its place.
@@ -96,6 +99,12 @@ static var native_legs := true
 static var legs_verify := false
 static var legs_checked := 0
 static var legs_differ := 0
+## The path, the teleports and the hurt boxes in gs-sim, or null. [member native_legs] and [member legs_verify] cover
+## it too. Written again when [member _walk_stale]: a new path, or teleports joined to a new mesh.
+var _walk: Variant = null
+var _walk_made := false
+var _walk_stale := true
+var _walk_boxes_stale := true
 ## The map's hurt volumes (and bounds) [method _kill_ahead] tests, indexed once per world.
 var _hurt_for: GSMapWorld = null
 var _hurt_nodes: Array[GSMapVolumeNode] = []
@@ -123,6 +132,7 @@ func setup(p_source: Object, world: Node3D, finish: AABB, agent: Dictionary, p_l
 	_route_at = 0
 	links = p_links
 	links.carve(nav)
+	_walk_stale = true
 	_finish = finish
 	_goal = Vector3(finish.get_center().x, finish.position.y + 0.5, finish.get_center().z)
 	_world = world
@@ -152,6 +162,7 @@ func _bake() -> void:
 func is_ready() -> bool:
 	if nav.is_ready() and not _joined and links != null:
 		_joined = true
+		_walk_stale = true
 		var _stats := links.join(nav)
 	return nav.is_ready()
 
@@ -335,10 +346,8 @@ func _kill_ahead(feet: Vector3, toward: Vector3) -> bool:
 	var ground := -INF
 	var checked := false
 	var finish := _finish.grow(1.0)
-	for i in _hurt_nodes.size():
+	for i in _hurt_near(feet, probe):
 		var box: AABB = _hurt_boxes[i]
-		if probe.x < box.position.x or probe.x > box.end.x or probe.z < box.position.z or probe.z > box.end.z or box.position.y > feet.y + 2.0:
-			continue
 		if not _hurt_nodes[i].active() or finish.intersects(box) or box.has_point(feet) or box.grow(0.2).has_point(feet):
 			continue
 		if not checked:
@@ -364,6 +373,74 @@ func _index_hurt(world: GSMapWorld) -> void:
 		if node.volume.kind == "hurt":
 			_hurt_nodes.append(node)
 			_hurt_boxes.append(node.volume.bounds())
+	_walk_boxes_stale = true
+
+
+## The hurt boxes (indexes, in order) over or under [param probe] and not well above [param feet].
+func _hurt_near(feet: Vector3, probe: Vector3) -> PackedInt32Array:
+	var walk: Variant = _native_walk()
+	if walk == null:
+		return _hurt_script(feet, probe)
+	var near: PackedInt32Array = walk.hurt_at(feet, probe)
+	return _same("_hurt_near", near, _hurt_script(feet, probe)) if legs_verify else near
+
+
+func _hurt_script(feet: Vector3, probe: Vector3) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for i in _hurt_boxes.size():
+		var box := _hurt_boxes[i]
+		if probe.x < box.position.x or probe.x > box.end.x or probe.z < box.position.z or probe.z > box.end.z or box.position.y > feet.y + 2.0:
+			continue
+		out.append(i)
+	return out
+
+
+## gs-sim's walk table, made once and up to date, or null for the script.
+func _native_walk() -> Variant:
+	if not native_legs:
+		return null
+	if not _walk_made:
+		_walk_made = true
+		if GSSim.has(&"course_walk") and not WoNative.overridden(self, "wo_io_bot.gd", WALK_HOOKS, "bot walk"):
+			_walk = ClassDB.instantiate(&"GSSimCourseWalk")
+	if _walk != null and _walk_stale:
+		_walk_stale = false
+		_write_walk()
+	if _walk != null and _walk_boxes_stale:
+		_walk_boxes_stale = false
+		_write_walk_boxes()
+	return _walk
+
+
+func _write_walk() -> void:
+	_walk.set_path(_path)
+	var from := PackedVector3Array()
+	var to := PackedVector3Array()
+	if links != null:
+		for t in links.teleports:
+			var start: Variant = t.get("from")  # perf-lint: allow dynamic_call once a route
+			from.append(start if start is Vector3 else Vector3.INF)
+			to.append(t["to"])
+	_walk.set_teleports(from, to)
+
+
+func _write_walk_boxes() -> void:
+	var at := PackedVector3Array()
+	var size := PackedVector3Array()
+	for box in _hurt_boxes:
+		at.append(box.position)
+		size.append(box.size)
+	_walk.set_boxes(at, size)
+
+
+## [param native], or the script's answer when they differ ([member legs_verify] only).
+func _same(what: String, native: Variant, script: Variant) -> Variant:
+	legs_checked += 1
+	if native == script:
+		return native
+	legs_differ += 1
+	push_error("WoIoBot.%s: native %s, script %s" % [what, native, script]) # perf-lint: allow string_build a failed check, legs_verify only
+	return script
 
 
 ## Climbs a ladder edge the path crosses: begins at its foot, then follows gs-bot's [GSBotClimb] to the top.
@@ -476,6 +553,7 @@ func _path_uses(leg: Dictionary) -> bool:
 
 ## The path to the finish, or while that does not end in it, to the nearest button or trigger that enables a teleport.
 func _replan(feet: Vector3) -> void:
+	_walk_stale = true
 	var world: Object = source.get("world") if source != null else null
 	if links != null and world != null and links.refresh(nav, world.get("io").get("destinations")) > 0:
 		_errand = {}
@@ -548,13 +626,25 @@ func _into_teleport(target: Vector3, feet: Vector3) -> Vector3:
 	if not _errand.is_empty() and _errand["kind"] == "teleport" and Vector2(_errand["at"].x - feet.x, _errand["at"].z - feet.z).length() < 2.0:
 		var inside: AABB = _errand["box"]
 		return Vector3(inside.get_center().x, feet.y, inside.get_center().z)
-	for t in links.teleports:
-		var from: Variant = t.get("from")
+	var walk: Variant = _native_walk()
+	var taken: int = walk.teleport_at(target, feet) if walk != null else _teleport_script(target, feet)
+	if walk != null and legs_verify:
+		taken = _same("_into_teleport", taken, _teleport_script(target, feet))
+	if taken < 0:
+		return target
+	var box: AABB = links.teleports[taken]["box"]
+	return Vector3(box.get_center().x, feet.y, box.get_center().z)
+
+
+## The first teleport that starts at [param feet] and whose far end is [param target], or -1.
+func _teleport_script(target: Vector3, feet: Vector3) -> int:
+	for i in links.teleports.size():
+		var t := links.teleports[i]
+		var from: Variant = t.get("from")  # perf-lint: allow dynamic_call the script answer, asked without gs-sim
 		if from is Vector3 and (from as Vector3).distance_to(target) > 3.0 \
 				and Vector2(from.x - feet.x, from.z - feet.z).length() < 2.0 and t["to"].distance_to(target) < 1.0:
-			var box: AABB = t["box"]
-			return Vector3(box.get_center().x, feet.y, box.get_center().z)
-	return target
+			return i
+	return -1
 
 
 func describe() -> Dictionary:
@@ -571,6 +661,7 @@ func clear() -> void:
 	_joined = false
 	source = null
 	_path = PackedVector3Array()
+	_walk_stale = true
 	_mark.clear()
 	_rebakes.clear()
 	_avoided = 0
@@ -588,6 +679,14 @@ func clear() -> void:
 
 ## The first path point not yet reached, Vector3.INF at the end of the path.
 func _next_point(feet: Vector3) -> Vector3:
+	var walk: Variant = _native_walk()
+	if walk == null:
+		return _next_script(feet)
+	var next: Vector3 = walk.next_point(feet)
+	return _same("_next_point", next, _next_script(feet)) if legs_verify else next
+
+
+func _next_script(feet: Vector3) -> Vector3:
 	for i in range(_path.size()):
 		var flat := Vector2(_path[i].x - feet.x, _path[i].z - feet.z).length()
 		if flat > REACHED or absf(_path[i].y - feet.y) > 1.0:

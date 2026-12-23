@@ -800,12 +800,14 @@ game/wo_controller.gd
 game/wo_course_asks.gd
 game/wo_course_base.gd
 game/wo_course_cfg.gd
+game/wo_course_deck.gd
 game/wo_course_doc.gd
 game/wo_course.gd
 game/wo_course_io.gd
 game/wo_course_light.gd
 game/wo_course_move.gd
 game/wo_course_pose.gd
+game/wo_course_route.gd
 game/wo_figure.gd
 game/wo_flashlight.gd
 game/wo_game_bot_fight.gd

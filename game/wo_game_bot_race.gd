@@ -538,15 +538,7 @@ func race_order() -> Array[StringName]:
 ## ([param branch] is the way it is going at a fork, when the nearest point is where one starts).
 func _route_after(at: Vector3, branch: int = 0) -> int:
 	var route := stage.route()
-	var best := 0
-	var best_distance := INF
-
-	for index in range(route.size()):
-		var distance := at.distance_to((route[index] as Dictionary)["at"])
-
-		if distance < best_distance:
-			best_distance = distance
-			best = index
+	var best := stage.route_nearest(at)
 
 	# [b]Past the nearest point, the next one.[/b] A checkpoint just across a gap is nearer the
 	# jump point behind it than the point ahead, and a stand-in put back there turned round and

@@ -18,11 +18,22 @@ func carry(ground_id: int, at: Vector3, tick: int) -> Vector3:
 	if io != null and str(piece["kind"]) == "world":
 		return io.carry(ground_id, at, tick)
 
+	var deck := native_deck()
+
+	if deck == null:
+		return carry_script(piece, at, tick)
+
+	var moved: Vector3 = deck.table.carry(int((found as Array)[0]), at, tick)
+	return WoCourseDeck.same("carry", moved, carry_script(piece, at, tick)) if WoCourseDeck.verify else moved
+
+
+## [method carry] for one of the course's own carriers, in script.
+func carry_script(piece: Dictionary, at: Vector3, tick: int) -> Vector3:  # perf-lint: allow untyped_array the script answer, asked without gs-sim
 	var dt := 1.0 / float(maxi(tick_rate, 1))
 	var t := float(tick) * dt
 
-	if str(piece["kind"]) == "conveyor":
-		var spec: Dictionary = piece["spec"]
+	if str(piece["kind"]) == "conveyor":  # perf-lint: allow string_build the script answer, asked without gs-sim
+		var spec: Dictionary = piece["spec"]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
 		return _conveyor_basis(spec) * Vector3(0.0, 0.0, -float(spec["speed"]) * dt)
 
 	var now := transform_of(piece, t)

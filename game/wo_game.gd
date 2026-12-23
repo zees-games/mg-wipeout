@@ -2161,6 +2161,8 @@ func _watch_progress() -> void:
 		return
 
 	stage.ask_zones(players.values())
+	var water := stage.water_height()
+	var racing := stage.is_course() and phase == Phase.COURSE
 	var seat := -1
 
 	for id: StringName in players:
@@ -2170,15 +2172,15 @@ func _watch_progress() -> void:
 
 		# The knock happens inside the player's own tick (see [WoPlayer]); this is where the
 		# server notices one happened, for the numbers.
-		if player.knocks > int(player.get_meta(&"knocks_seen", 0)):
-			player.set_meta(&"knocks_seen", player.knocks)
+		if player.knocks > player.knocks_seen:
+			player.knocks_seen = player.knocks
 
 			if progress != null:
 				progress.on_knocked(id)
 
 			# What the knock costs: on the course, by the authority, once a second at most (a ram holding somebody
 			# against its stop re-throws them every few ticks and killed a pinned stand-in in a second).
-			var hurt_since := _tick - int(player.get_meta(&"knock_hurt_tick", -100000))
+			var hurt_since := _tick - player.knock_hurt_tick
 			if hurt_since >= tick_rate:
 				var amount := player.last_knock_speed * config.knock_damage_per_speed
 				if player.last_knock_struck:
@@ -2186,15 +2188,15 @@ func _watch_progress() -> void:
 				if _hurt_on_course(
 						player, amount, DIED_STRUCK if player.last_knock_struck else DIED_KNOCKED,
 						player.last_knock_direction):
-					player.set_meta(&"knock_hurt_tick", _tick)
+					player.knock_hurt_tick = _tick
 
 		_watch_landing(player, feet)
 
-		if feet.y < stage.water_height() or stage.kills(seat, feet):
+		if feet.y < water or stage.kills(seat, feet):
 			_fell(player)
 			continue
 
-		if not stage.is_course() or player.finished or phase != Phase.COURSE:
+		if not racing or player.finished or phase != Phase.COURSE:
 			continue
 
 		# A teleport pad moves whoever is on it. The destination is not on a pad, so nobody is sent twice.
@@ -2233,15 +2235,14 @@ func _watch_landing(player: WoPlayer, feet: Vector3) -> void:
 	var airborne := player.controller.state.mode != GSFpsState.Mode.GROUND
 
 	if airborne:
-		var peak := float(player.get_meta(&"air_peak", feet.y))
-		player.set_meta(&"air_peak", maxf(peak, feet.y))
+		player.air_peak = maxf(player.air_peak, feet.y)
 		return
 
-	if not player.has_meta(&"air_peak"):
+	if player.air_peak == -INF:
 		return
 
-	var dropped := float(player.get_meta(&"air_peak")) - feet.y
-	player.remove_meta(&"air_peak")
+	var dropped := player.air_peak - feet.y
+	player.air_peak = -INF
 	var over := dropped - config.fall_safe_height
 
 	if over > 0.0 and config.fall_damage_per_metre > 0.0 and feet.y >= stage.water_height():

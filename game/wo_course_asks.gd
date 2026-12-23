@@ -244,12 +244,23 @@ func _make_native_hazards() -> Variant:
 ## Whether something solid is under [param point] on [param tick]: what a stand-in asks
 ## before jumping for a mover or a tile.
 func supported(point: Vector3, tick: int) -> bool:
+	var deck := native_deck()
+
+	if deck == null:
+		return supported_script(point, tick)
+
+	var native: bool = deck.table.supported(point, tick)
+	return WoCourseDeck.same("supported", native, supported_script(point, tick)) if WoCourseDeck.verify else native
+
+
+## [method supported] in script: the fallback, and the twin the checks hold the native one to.
+func supported_script(point: Vector3, tick: int) -> bool:
 	var t := float(tick) / float(maxi(tick_rate, 1))
 
 	for piece in pieces:
-		var spec: Dictionary = piece["spec"]
+		var spec: Dictionary = piece["spec"]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
 
-		match str(piece["kind"]):
+		match str(piece["kind"]):  # perf-lint: allow string_build the script answer, asked without gs-sim
 			"box", "ramp", "bouncer", "teleport", "conveyor", "mover", "seesaw":
 				var frame: Transform3D = transform_of(piece, t) if bool(piece["moving"]) else (piece["node"] as Node3D).transform
 				var local := frame.affine_inverse() * point
@@ -288,12 +299,24 @@ func supported(point: Vector3, tick: int) -> bool:
 ## tiles under it (nearest first), or empty when no tiles are under it. What a stand-in asks
 ## to step to a column whose tile is up, rather than only ever running down the middle.
 func tile_columns(point: Vector3) -> Array[Vector3]:
-	var out: Array[Vector3] = []
+	var deck := native_deck()
+
+	if deck == null or not deck.narrow:
+		return tile_columns_script(point)
+
+	var native: Array[Vector3] = []  # perf-lint: allow alloc one list a question, as the caller reads it
+	native.assign(Array(deck.table.tile_columns(point)))  # perf-lint: allow alloc one list a question, as the caller reads it
+	return WoCourseDeck.same("tile_columns", native, tile_columns_script(point)) if WoCourseDeck.verify else native
+
+
+## [method tile_columns] in script: the fallback, and the twin the checks hold the native one to.
+func tile_columns_script(point: Vector3) -> Array[Vector3]:
+	var out: Array[Vector3] = []  # perf-lint: allow alloc the script answer, asked without gs-sim
 	_index_kinds()
 
 	for index in _tile_pieces:
-		var piece: Dictionary = pieces[index]
-		var spec: Dictionary = piece["spec"]
+		var piece: Dictionary = pieces[index]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
+		var spec: Dictionary = piece["spec"]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
 		var root: Node3D = piece["node"]
 		var local := root.transform.affine_inverse() * point
 		var cols := int(spec["cols"])
@@ -319,11 +342,23 @@ func tile_columns(point: Vector3) -> Array[Vector3]:
 ## index into [member pieces]), or empty off every grid. A point in the gap between two rows
 ## counts as the nearer one, as [method supported] counts it.
 func tile_cell(point: Vector3) -> Dictionary:
+	var deck := native_deck()
+
+	if deck == null:
+		return tile_cell_script(point)
+
+	var cell: Vector3i = deck.table.tile_cell(point)
+	var native := {"piece": cell.x, "row": cell.y, "col": cell.z} if cell.x >= 0 else {}
+	return WoCourseDeck.same("tile_cell", native, tile_cell_script(point)) if WoCourseDeck.verify else native
+
+
+## [method tile_cell] in script: the fallback, and the twin the checks hold the native one to.
+func tile_cell_script(point: Vector3) -> Dictionary:  # perf-lint: allow untyped_array the script answer, asked without gs-sim
 	_index_kinds()
 
 	for index in _tile_pieces:
-		var piece: Dictionary = pieces[index]
-		var spec: Dictionary = piece["spec"]
+		var piece: Dictionary = pieces[index]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
+		var spec: Dictionary = piece["spec"]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
 		var local := (piece["node"] as Node3D).transform.affine_inverse() * point
 		var cols := int(spec["cols"])
 		var rows := int(spec["rows"])
@@ -332,9 +367,9 @@ func tile_cell(point: Vector3) -> Dictionary:
 		var row := int(roundf(local.z / pitch + float(rows - 1) * 0.5))
 
 		if col >= 0 and col < cols and row >= 0 and row < rows and absf(local.y) < 3.0:
-			return {"piece": index, "row": row, "col": col}
+			return {"piece": index, "row": row, "col": col}  # perf-lint: allow alloc the script answer, asked without gs-sim
 
-	return {}
+	return {}  # perf-lint: allow alloc the script answer, asked without gs-sim
 
 
 ## The cell of the tile [param ground_id] is, as [method tile_cell] gives it, or empty when it
@@ -359,8 +394,19 @@ func tile_under(ground_id: int) -> Dictionary:
 ## The offset, across the grid of tiles [param piece_index], from [param point] to the middle
 ## of column [param col]: what moves a route point down the middle onto that column.
 func tile_column_shift(piece_index: int, point: Vector3, col: int) -> Vector3:
-	var piece: Dictionary = pieces[piece_index]
-	var spec: Dictionary = piece["spec"]
+	var deck := native_deck()
+
+	if deck == null:
+		return tile_column_shift_script(piece_index, point, col)
+
+	var native: Vector3 = deck.table.tile_shift(piece_index, point, col)
+	return WoCourseDeck.same("tile_column_shift", native, tile_column_shift_script(piece_index, point, col)) if WoCourseDeck.verify else native
+
+
+## [method tile_column_shift] in script: the fallback, and the twin the checks hold the native one to.
+func tile_column_shift_script(piece_index: int, point: Vector3, col: int) -> Vector3:
+	var piece: Dictionary = pieces[piece_index]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
+	var spec: Dictionary = piece["spec"]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
 	var root: Node3D = piece["node"]
 	var local := root.transform.affine_inverse() * point
 	var pitch := float(spec["tile"]) + float(spec.get("gap", 0.25))
@@ -373,6 +419,19 @@ func tile_column_shift(piece_index: int, point: Vector3, col: int) -> Vector3:
 ## The whole crossing, not the next tile (Trapdoor Run); [param slack] (0..1) scales slow speed and margin.
 func tile_crossing_clear(from: Vector3, to: Vector3, tick: int, approach_speed: float,
 		tile_speed: float, start_delay: float, line: Vector3 = Vector3.ZERO, slack: float = 1.0) -> bool:
+	var deck := native_deck()
+
+	if deck == null:
+		return tile_crossing_clear_script(from, to, tick, approach_speed, tile_speed, start_delay, line, slack)
+
+	var native: bool = deck.table.crossing_clear(from, to, tick, line,
+		deck.pace(approach_speed, tile_speed, start_delay, slack, tile_margin_seconds))
+	return WoCourseDeck.same("tile_crossing_clear", native, tile_crossing_clear_script(from, to, tick, approach_speed, tile_speed, start_delay, line, slack)) if WoCourseDeck.verify else native
+
+
+## [method tile_crossing_clear] in script: the fallback, and the twin the checks hold the native one to.
+func tile_crossing_clear_script(from: Vector3, to: Vector3, tick: int, approach_speed: float,
+		tile_speed: float, start_delay: float, line: Vector3 = Vector3.ZERO, slack: float = 1.0) -> bool:
 	# All of the slow speed and margin before setting off, less once on a crossing that was clear.
 	var slow := lerpf(1.0, TILE_SLOW, slack)
 	var margin := tile_margin_seconds * slack
@@ -381,8 +440,8 @@ func tile_crossing_clear(from: Vector3, to: Vector3, tick: int, approach_speed: 
 	if target.is_empty():
 		return supported(to, tick)
 
-	var piece: Dictionary = pieces[int(target["piece"])]
-	var spec: Dictionary = piece["spec"]
+	var piece: Dictionary = pieces[int(target["piece"])]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
+	var spec: Dictionary = piece["spec"]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
 	var local_from := (piece["node"] as Node3D).transform.affine_inverse() * from
 	var cols := int(spec["cols"])
 	var rows := int(spec["rows"])
@@ -405,8 +464,8 @@ func tile_crossing_clear(from: Vector3, to: Vector3, tick: int, approach_speed: 
 
 	# The rows still to cross from the target row on, nearest first, and where each one's
 	# middle is along the way.
-	var order: Array[int] = []
-	var middles: Array[float] = []
+	var order: Array[int] = []  # perf-lint: allow alloc the script answer, asked without gs-sim
+	var middles: Array[float] = []  # perf-lint: allow alloc the script answer, asked without gs-sim
 	for row in range(target_row, rows if step > 0 else -1, step):
 		order.append(row * cols + col)
 		middles.append((float(row) - float(rows - 1) * 0.5) * pitch * float(step))
@@ -499,20 +558,36 @@ func tile_column_crossable(piece_index: int, col: int, from: Vector3, to: Vector
 	if _crossable.has(key):
 		return bool(_crossable[key])
 
-	var piece: Dictionary = pieces[piece_index]
+	var deck := native_deck()
+	var found := false
+
+	if deck == null:
+		found = tile_column_crossable_script(piece_index, col, from, to, approach_speed, tile_speed, start_delay, line)
+	else:
+		found = deck.table.column_crossable(piece_index, col, from, to, line,
+			deck.pace(approach_speed, tile_speed, start_delay, 1.0, tile_margin_seconds))
+		if WoCourseDeck.verify:
+			found = WoCourseDeck.same("tile_column_crossable", found, tile_column_crossable_script(
+				piece_index, col, from, to, approach_speed, tile_speed, start_delay, line))
+
+	_crossable[key] = found
+	return found
+
+
+## [method tile_column_crossable] in script, not kept.
+func tile_column_crossable_script(piece_index: int, col: int, from: Vector3, to: Vector3, approach_speed: float,
+		tile_speed: float, start_delay: float, line: Vector3) -> bool:
+	var piece: Dictionary = pieces[piece_index]  # perf-lint: allow untyped_array the script answer, asked without gs-sim
 	var lined := from + tile_column_shift(piece_index, from, col)
 	var there := to + tile_column_shift(piece_index, to, col)
 	var steps := maxi(int(float((piece["spec"] as Dictionary)["period"]) * float(TILE_PLAN_RATE)), 1)
-	var found := false
 
 	for step in range(steps):
 		var tick := int(float(step) / float(TILE_PLAN_RATE) * float(tick_rate))
 		if tile_crossing_clear(lined, there, tick, approach_speed, tile_speed, start_delay, line):
-			found = true
-			break
+			return true
 
-	_crossable[key] = found
-	return found
+	return false
 
 
 ## How many slots ahead, and how many a second, [method tile_crossing_clear] looks.
@@ -568,6 +643,17 @@ func tile_dropping(ground_id: int, at: Vector3, tick: int) -> bool:
 	if str(piece["kind"]) != "tiles":
 		return false
 
+	var sub := int((found as Array)[1])
+	var deck := native_deck()
+
+	if deck == null:
+		return tile_dropping_script(piece, sub, tick)
+
+	var native: bool = deck.table.tile_dropping(int((found as Array)[0]), sub, tick)
+	return WoCourseDeck.same("tile_dropping", native, tile_dropping_script(piece, sub, tick)) if WoCourseDeck.verify else native
+
+
+## [method tile_dropping] for tile [param sub] of the grid [param piece], in script.
+func tile_dropping_script(piece: Dictionary, sub: int, tick: int) -> bool:  # perf-lint: allow untyped_array the script answer, asked without gs-sim
 	var t := float(tick) / float(maxi(tick_rate, 1))
-	return tile_warning(piece["spec"], int((found as Array)[1]), t) > 0.0 \
-		or tile_down(piece, int((found as Array)[1]), t + 0.3)
+	return tile_warning(piece["spec"], sub, t) > 0.0 or tile_down(piece, sub, t + 0.3)

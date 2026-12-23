@@ -161,6 +161,13 @@ var mirror_switching: bool = false
 var mirror_fired: int = 0
 var mirror_fire_kind: int = 0
 
+## [WoGame]'s notes on this player from tick to tick: the knocks it has counted, the tick it last charged one, the
+## highest the feet have been since they left the ground (-INF on it), and whether the use key was down.
+var knocks_seen: int = 0
+var knock_hurt_tick: int = -100000
+var air_peak: float = -INF
+var use_held: bool = false
+
 ## The rig's own counter as the figure last saw it, for a simulated player.
 var _seen_fire_seq: int = -1
 
@@ -444,11 +451,9 @@ func place_at(at: Vector3, yaw_degrees: float) -> void:
 	global_position = at
 	# Put somewhere new, the next knock is a new one: [WoGame] charges a knock at most once a
 	# second, which is about a ram pinning somebody, not about the next obstacle.
-	if has_meta(&"knock_hurt_tick"):
-		remove_meta(&"knock_hurt_tick")
+	knock_hurt_tick = -100000
 	# Nor is a placement a fall from wherever they last were: [WoGame] charges a hard landing.
-	if has_meta(&"air_peak"):
-		remove_meta(&"air_peak")
+	air_peak = -INF
 	controller.teleport(at, yaw_degrees, 0.0)
 
 	if sampler != null:

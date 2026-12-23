@@ -27,6 +27,8 @@ var _io_bodies: Array = []
 ## has left them. A map's anti-camp volume (switched on 30 s in around its spawn) would otherwise kill each
 ## respawn in the same place, forever.
 var _hurt_grace: Dictionary = {}
+## Where each protected body stood when its volumes were last tested: one that has not moved is in the same ones.
+var _hurt_grace_at: Dictionary[StringName, Vector3] = {}
 
 
 ## Whether [param player_id] may be damaged, eliminated or counted as across now: false while
@@ -80,8 +82,8 @@ func _use_io() -> void:
 
 	for id: StringName in players:
 		var player: WoPlayer = players[id]
-		var pressed := player.wants_grab and not bool(player.get_meta(&"use_held", false))
-		player.set_meta(&"use_held", player.wants_grab)
+		var pressed := player.wants_grab and not player.use_held
+		player.use_held = player.wants_grab
 
 		if not pressed or not player.is_alive() or player.watching or player.finished:
 			continue
@@ -105,6 +107,7 @@ func _use_io() -> void:
 ## Spawn protection from the hurt volumes round [param player]'s feet, for as long as it stays in them.
 func _protect_from_hurts(player: WoPlayer) -> void:
 	_hurt_grace.erase(player.player_id)
+	_hurt_grace_at.erase(player.player_id)
 
 	if stage == null or stage.io == null or not authoritative:
 		return
@@ -131,9 +134,15 @@ func _release_hurt_grace() -> void:
 
 		if player == null:
 			_hurt_grace.erase(id)
+			_hurt_grace_at.erase(id)
 			continue
 
 		var feet := player.controller.state.position
+
+		if _hurt_grace_at.get(id, Vector3.INF) == feet:
+			continue
+
+		_hurt_grace_at[id] = feet
 		var tall := player.controller.tunables.stand_height if player.controller.tunables != null else 1.8
 		var held: Dictionary = _hurt_grace[id]
 
@@ -145,6 +154,7 @@ func _release_hurt_grace() -> void:
 
 		if held.is_empty():
 			_hurt_grace.erase(id)
+			_hurt_grace_at.erase(id)
 
 
 func _io_damage(body: Variant, amount: float, _kind: String, attacker: Variant) -> void:
@@ -267,7 +277,7 @@ func _fell(player: WoPlayer) -> void:
 	# path, so the body falls, the kill is counted and `_on_player_died` seats them in the lounge.
 	if config.instant_death and authoritative and not player.finished and combat != null \
 			and player.health != null and player.is_alive():
-		player.remove_meta(&"air_peak")
+		player.air_peak = -INF
 		var lethal := GSDamage.make(0, player.entity_id, player.health.max_health * 4.0, null)
 		lethal.point = player.controller.state.position
 		lethal.direction = Vector3.DOWN
@@ -277,7 +287,7 @@ func _fell(player: WoPlayer) -> void:
 		return
 
 	player.falls += 1
-	player.remove_meta(&"air_peak")
+	player.air_peak = -INF
 
 	if player.finished:
 		var spot := stage.lounge_spot(player.place)

@@ -63,6 +63,9 @@ var _gate_rest: Transform3D = Transform3D.IDENTITY
 ## [member authoritative] and posed from snapshots elsewhere, under the game's `sv_toys*` [member toy_rules]. A runner
 ## pushes one through (`WoGame._advance_toys`); a fixed toy would be a way past an obstacle. Set before building.
 var toys: GSPropBodyBox = null
+var _course := false
+var _arena := false
+var _water := -8.0
 var authoritative: bool = true
 var toy_rules: GSPropBodyRules = null
 var gravity: float = 20.0
@@ -82,6 +85,7 @@ func build(p_doc: Dictionary) -> GSResult:
 		return checked
 
 	doc = checked.value
+	_read_doc()
 	instant = bool(doc.get("instant", false))
 	_pen_boxes = []
 
@@ -129,6 +133,7 @@ func clear(keep_toys: bool = false) -> void:
 	pieces.clear()
 	forget_kinds()
 	drop_native_hazards()
+	drop_native_deck()
 	io = null
 	_ladders = []
 	_by_collider.clear()
@@ -136,6 +141,7 @@ func clear(keep_toys: bool = false) -> void:
 	_flags.clear()
 	_confetti.clear()
 	doc = {}
+	_read_doc()
 	_gate = null
 	toys = toys if keep_toys else null
 	_posed_tick = -2147483648
@@ -147,11 +153,19 @@ func id() -> StringName:
 
 
 func is_course() -> bool:
-	return str(doc.get("kind", "")) == WoCourseDoc.KIND_COURSE
+	return _course
 
 
 func is_arena() -> bool:
-	return str(doc.get("kind", "")) == WoCourseDoc.KIND_ARENA
+	return _arena
+
+
+## What a tick asks of [member doc] for every player, read once when it is set.
+func _read_doc() -> void:
+	var kind := str(doc.get("kind", ""))  # perf-lint: allow string_build once a course
+	_course = kind == WoCourseDoc.KIND_COURSE
+	_arena = kind == WoCourseDoc.KIND_ARENA
+	_water = float(doc.get("kill_height", -10.0)) if _arena else float(doc.get("water_height", -8.0))
 
 
 ## Which kinds of piece move, carry a player along, or knock one about.
@@ -859,6 +873,9 @@ func finish_arch() -> Node3D:
 ## The ladders' boxes in world space, for [GSFpsLadderMode].
 func ladder_boxes() -> Array[AABB]:
 	if io != null and io.world != null:
+		if _ladders.is_empty():
+			return io.world.ladder_boxes()
+
 		var all: Array[AABB] = _ladders.duplicate()
 		all.append_array(io.world.ladder_boxes())
 		return all
@@ -1177,10 +1194,7 @@ func in_kill(feet: Vector3) -> bool:
 
 
 func water_height() -> float:
-	if is_arena():
-		return float(doc.get("kill_height", -10.0))
-
-	return float(doc.get("water_height", -8.0))
+	return _water
 
 
 func checkpoint_count() -> int:
@@ -1311,123 +1325,6 @@ static func _spread(seat: int, width: float) -> Vector3:
 	var angle := float(seat) * 2.39996
 	var reach := minf(0.9 * sqrt(float(seat)), width * 0.5)
 	return Vector3(cos(angle) * reach, 0.0, sin(angle) * reach)
-
-
-## The route a stand-in follows, as the document gives it.
-func route() -> Array:
-	return doc.get("route", [])
-
-
-## The route point after [param index] for somebody on [param branch] of a fork. A fork's branches are laid out one
-## after the other, so walking on skips every branch but your own: its own on a branch point, else [param branch].
-func route_next(index: int, branch: int = 0) -> int:
-	var points := route()
-	if index >= 0 and index < points.size() and int((points[index] as Dictionary).get("branch", 0)) != 0:
-		branch = int((points[index] as Dictionary)["branch"])
-	var next := index + 1
-	while next < points.size():
-		var on := int((points[next] as Dictionary).get("branch", 0))
-		if on == 0 or on == branch:
-			return next
-		if branch == 0:
-			branch = on
-			return next
-		next += 1
-	return next
-
-
-## The route point before [param index] on the same way through (see [method route_next]).
-func route_prev(index: int, branch: int = 0) -> int:
-	var points := route()
-	if index >= 0 and index < points.size() and int((points[index] as Dictionary).get("branch", 0)) != 0:
-		branch = int((points[index] as Dictionary)["branch"])
-	var before := index - 1
-	while before >= 0:
-		var on := int((points[before] as Dictionary).get("branch", 0))
-		if on == 0 or on == branch or branch == 0:
-			return before
-		before -= 1
-	return before
-
-
-## The branches of the fork that starts after route point [param index], as
-## `[{branch, risky}]` in the order they are laid out; empty where no fork starts.
-func route_branches(index: int) -> Array:
-	var points := route()
-	var out: Array = []
-	if index < 0 or index + 1 >= points.size() or int((points[index] as Dictionary).get("branch", 0)) != 0:
-		return out
-	var seen := {}
-	var next := index + 1
-	while next < points.size():
-		var point: Dictionary = points[next]
-		var on := int(point.get("branch", 0))
-		if on == 0:
-			break
-		if not seen.has(on):
-			seen[on] = true
-			out.append({"branch": on, "risky": bool(point.get("risky", false))})
-		next += 1
-	return out
-
-
-var _progress: PackedFloat32Array = PackedFloat32Array()
-var _progress_of: Array = []
-
-
-## How far along the course each route point is, in metres, a fork counted as long as its shortest branch. What the
-## race order reads, so a runner on the long way round is not counted ahead of one who took the short cut.
-func route_progress() -> PackedFloat32Array:
-	var points := route()
-	if is_same(_progress_of, points) and _progress.size() == points.size():
-		return _progress
-	var out := PackedFloat32Array()
-	out.resize(points.size())
-	var fork_from := 0
-	var index := 0
-	while index < points.size():
-		var point: Dictionary = points[index]
-		if index == 0:
-			out[0] = 0.0
-			index += 1
-			continue
-		if int(point.get("branch", 0)) == 0:
-			var before: Dictionary = points[index - 1]
-			out[index] = out[index - 1] + (before["at"] as Vector3).distance_to(point["at"])
-			fork_from = index
-			index += 1
-			continue
-		# A fork from `fork_from` to the next point on branch 0.
-		var join := index
-		while join < points.size() and int((points[join] as Dictionary).get("branch", 0)) != 0:
-			join += 1
-		var lengths := {}
-		var walked := {}
-		for b: Dictionary in route_branches(fork_from):
-			var on := int(b["branch"])
-			var last: Vector3 = (points[fork_from] as Dictionary)["at"]
-			var total := 0.0
-			for k in range(index, join):
-				if int((points[k] as Dictionary)["branch"]) == on:
-					total += last.distance_to((points[k] as Dictionary)["at"])
-					walked[k] = total
-					last = (points[k] as Dictionary)["at"]
-			if join < points.size():
-				total += last.distance_to((points[join] as Dictionary)["at"])
-			lengths[on] = maxf(total, 0.01)
-		var shortest := INF
-		for on: int in lengths:
-			shortest = minf(shortest, float(lengths[on]))
-		for k in range(index, join):
-			var on := int((points[k] as Dictionary)["branch"])
-			out[k] = out[fork_from] + float(walked.get(k, 0.0)) * shortest / float(lengths.get(on, 1.0))
-		if join < points.size():
-			out[join] = out[fork_from] + shortest
-			fork_from = join
-		index = join + 1
-	_progress = out
-	_progress_of = points
-	return out
 
 
 func spawn_areas() -> Array:

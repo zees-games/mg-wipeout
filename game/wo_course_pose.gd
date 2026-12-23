@@ -5,6 +5,8 @@ const WoCourseIo := preload("wo_course_io.gd")
 
 const WoTextures := preload("wo_textures.gd")
 
+const WoCourseDeck := preload("wo_course_deck.gd")
+
 ## The capsule a player is measured as, in metres. Matches [WoPlayer]'s tunables.
 const PLAYER_RADIUS := 0.35
 
@@ -54,6 +56,34 @@ const FALL_SHEET_SECONDS := 0.3
 
 ## Seconds of drips before a curtain comes down: its tell, like a tile's red.
 const FALL_WARN_SECONDS := 0.7
+
+
+## The course as built in gs-sim (see [WoCourseDeck]); null before the first ask or without it.
+var _deck: WoCourseDeck = null
+var _deck_built := false
+
+
+## The native decks for the course as built, written on the first ask; null for the script.
+func native_deck() -> WoCourseDeck:
+	if not WoCourseDeck.on:
+		# Dropped, not kept: it remembers which tiles it last had posed.
+		drop_native_deck()
+		return null
+
+	if not _deck_built or (_deck != null and _deck.count != pieces.size()):
+		_deck_built = true
+		_deck = WoCourseDeck.make(self, pieces) as WoCourseDeck
+
+	if _deck != null:
+		_deck.set_rate(tick_rate)
+
+	return _deck
+
+
+## Forgets the native decks: the next ask writes the course again. `clear()` calls it.
+func drop_native_deck() -> void:
+	_deck = null
+	_deck_built = false
 
 
 static func _yaw_basis(yaw_degrees: float) -> Basis:
@@ -112,7 +142,8 @@ func _pose_piece(piece: Dictionary, t: float) -> void:
 		"mover", "turntable", "roller", "seesaw":
 			# Local, and that is world: a course is built at the origin of its world and never
 			# moved, which [WoGame] keeps true.
-			_place(node, transform_of(piece, t))
+			var deck := native_deck()
+			_place(node, deck.table.transform_at(int(piece["index"]), t) if deck != null else transform_of(piece, t))
 		"conveyor":
 			var slats := node.get_node_or_null(^"Slats") as Node3D
 
@@ -128,6 +159,12 @@ func _pose_piece(piece: Dictionary, t: float) -> void:
 						- size.z * 0.5
 					slat.position = Vector3(0.0, size.y * 0.5 + 0.03, z)
 		"tiles":
+			var deck := native_deck()
+
+			if deck != null:
+				_pose_tiles(piece, deck, t)
+				return
+
 			var index := 0
 
 			for child in node.get_children():
@@ -158,6 +195,23 @@ func _pose_piece(piece: Dictionary, t: float) -> void:
 				ram.transform = pusher_transform(spec, t)
 		"fall":
 			_pose_fall(node, spec, t)
+
+
+## The tiles of a grid that dropped, came back or are warning since the last pose; the others are where they were.
+func _pose_tiles(piece: Dictionary, deck: WoCourseDeck, t: float) -> void:  # perf-lint: allow untyped_array the pieces' own list, passed on
+	var changed: PackedFloat64Array = deck.table.tiles_changed(int(piece["index"]), t)
+
+	if changed.is_empty():
+		return
+
+	var tiles := deck.tiles_of(piece)
+
+	for i in range(0, changed.size(), 3):
+		var tile := tiles[int(changed[i])]
+		var rest: Vector3 = tile.get_meta(&"rest", Vector3.ZERO)
+		_place(tile, Transform3D(tile.transform.basis,
+			rest - Vector3(0.0, TILE_DROP if changed[i + 1] != 0.0 else 0.0, 0.0)))
+		_warn_tile(tile, changed[i + 2], t)
 
 
 ## Whether a fall is coming down at [param t]: for `duty` of every `period`, from `phase`.
