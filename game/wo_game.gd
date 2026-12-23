@@ -2105,13 +2105,8 @@ func _advance_toys(delta: float) -> void:
 		return
 	for id: StringName in players:
 		var player: WoPlayer = players[id]
-		if not player.is_alive() or player.watching:
-			continue
-		var state := player.controller.state
-		var tunables := player.controller.tunables
-		var radius := tunables.radius if tunables != null else 0.35
-		var height := lerpf(tunables.stand_height, tunables.crouch_height, state.crouch_fraction) if tunables != null else 1.8
-		var _pushed := stage.toys.push_from(state.position, state.velocity, radius, height)
+		_toy_push.add(player)
+	_toy_push.push(stage.toys)
 	stage.toys.advance(delta)
 
 

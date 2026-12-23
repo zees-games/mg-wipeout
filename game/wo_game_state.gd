@@ -9,6 +9,9 @@ const WoProgress := preload("wo_progress.gd")
 const WoRacer := preload("wo_racer.gd")
 const WoSpawnEdit := preload("wo_spawn_edit.gd")
 
+## This tick's walkers against the toys, kept between ticks.
+var _toy_push := preload("wo_toy_push.gd").new()
+
 ## The ragdoll reaction a knockout at low health gets: a flight, not a fall. This game's own
 ## entry on gs-player-char's stock set, on the server (which picks it) and on the client (which
 ## looks it up by this id). Weight 0 so a roll never picks it; only [method decide_death] names it.
