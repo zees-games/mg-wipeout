@@ -4,6 +4,8 @@ extends RefCounted
 ## One slot: the eighteen people [WoFigure] draws are eighteen atlases on one mesh; side is a torso tint, the game's to decide.
 ## Data only, so a server validates without the art; [constant SKINS] and [constant SKIN_ATLASES] stay the same list.
 
+const WoPaths := preload("wo_paths.gd")
+
 const SCHEMA_ID := &"wo_people"
 
 const SLOT_SKIN := &"skin"
@@ -19,27 +21,16 @@ const SKINS: Array[StringName] = [
 ## How many of [constant SKINS] a player with no avatar of their own is drawn from.
 const STOCK_COUNT := 6
 
-## The atlas of each of [constant SKINS], in the same order.
-const SKIN_ATLASES: Array[String] = [
-	"res://assets/kenney/characters/Textures/texture-a.png",
-	"res://assets/kenney/characters/Textures/texture-b.png",
-	"res://assets/kenney/characters/Textures/texture-c.png",
-	"res://assets/kenney/characters/Textures/texture-e.png",
-	"res://assets/kenney/characters/Textures/texture-f.png",
-	"res://assets/kenney/characters/Textures/texture-k.png",
-	"res://assets/kenney/characters/Textures/texture-d.png",
-	"res://assets/kenney/characters/Textures/texture-g.png",
-	"res://assets/kenney/characters/Textures/texture-h.png",
-	"res://assets/kenney/characters/Textures/texture-i.png",
-	"res://assets/kenney/characters/Textures/texture-j.png",
-	"res://assets/kenney/characters/Textures/texture-l.png",
-	"res://assets/kenney/characters/Textures/texture-m.png",
-	"res://assets/kenney/characters/Textures/texture-n.png",
-	"res://assets/kenney/characters/Textures/texture-o.png",
-	"res://assets/kenney/characters/Textures/texture-p.png",
-	"res://assets/kenney/characters/Textures/texture-q.png",
-	"res://assets/kenney/characters/Textures/texture-r.png",
-]
+## The atlas of each of [constant SKINS], in the same order: names, of which the figure reads the letter alone.
+static var ATLAS_DIR := WoPaths.rebase("res://assets/kenney/characters/Textures")
+static var SKIN_ATLASES: Array[String] = _make_atlases()
+
+
+static func _make_atlases() -> Array[String]:
+	var out: Array[String] = []
+	for id in SKINS:
+		out.append(ATLAS_DIR.path_join("texture-%s.png" % String(id).trim_prefix("skin_")))
+	return out
 
 
 ## Built once per game; it is content, not state.
