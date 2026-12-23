@@ -2,6 +2,7 @@ extends "headless_world_base.gd"
 
 const WoCatalogue := preload("../game/wo_catalogue.gd")
 const WoPlayer := preload("../game/wo_player.gd")
+const WoIoBot := preload("../game/wo_io_bot.gd")
 
 ## Do stand-ins finish the courses that are a map's own world? One stand-in walks a navigation mesh baked from the
 ## map's static colliders (WoIoBot, GSBotNav); each course states what it must reach (`floor`, `finish`, `limit`, `fired`, `taken`).
@@ -19,7 +20,7 @@ const COURSES := {
 	&"wo_labo_course": {"floor": false, "finish": false, "limit": 90, "fired": 5, "why": "presses five buttons and doors but the mesh still ends 131 m out; the three teleports lie off the mesh and 14 touch doors stand between"},
 	&"wo_sweet_course": {"floor": false, "finish": false, "limit": 90, "why": "the mesh ends 251 m out; three of five teleports join, one is disabled with no button found, and the stand-in stalls after 27 m"},
 }
-const CHECKS_PER_COURSE := 8
+const CHECKS_PER_COURSE := 9
 ## Seconds the bake may take before the suite gives up.
 const BAKE_WAIT := 90.0
 
@@ -41,6 +42,9 @@ func _run() -> void:
 		if a.begins_with("--course="):
 			only = a.substr(9)
 
+	WoIoBot.legs_verify = true
+	if ClassDB.class_exists(&"GSSimCalls"):
+		ClassDB.class_call_static(&"GSSimCalls", &"set_enabled", true)
 	var expected := 0
 	for id: StringName in COURSES:
 		if only != "" and not (id in only.split(",")):
@@ -142,6 +146,12 @@ func _verdict(game: WoGame, bot: WoPlayer, plan: Dictionary, finish: AABB, trave
 	_check(travelled > 3.0, "the stand-in walks a route of its own", "%.1f m" % travelled)
 	_check((bot.finished and not bot.watching) == bool(plan["finish"]), "it %s" % ("finishes" if plan["finish"] else "does not finish: " + str(plan["why"])),
 		"%d falls, %.0f m from the finish" % [bot.falls, nearest])
+	if ClassDB.class_exists(&"GSSimCalls"):
+		print("  gs-sim calls %s" % [ClassDB.class_call_static(&"GSSimCalls", &"take")])
+	print("  %d legs checked, %d differ" % [WoIoBot.legs_checked, WoIoBot.legs_differ])
+	_check(WoIoBot.legs_differ == 0, "gs-sim finds the leg the script finds", str(WoIoBot.legs_differ))
+	WoIoBot.legs_checked = 0
+	WoIoBot.legs_differ = 0
 	var fired := 0
 	var taken := 0
 	for key in game._io_bot.describe()["done"]:

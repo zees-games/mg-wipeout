@@ -1,4 +1,4 @@
-extends "wo_course_base.gd"
+extends "wo_course_zones.gd"
 
 const WoSpawnEdit := preload("wo_spawn_edit.gd")
 ## The crowd, stands, banners, screens and confetti beside a course: client-side meshes only, built from the document's `dressing`.

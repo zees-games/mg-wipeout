@@ -387,7 +387,7 @@ func _after_tick(tick: int, state: GSFpsState) -> void:
 		state.position.y += 0.05
 
 	if tick - _knocked_tick > 6:
-		var thrown := stage.knock(state.position, state.is_crouched(), tick, knock_limits)
+		var thrown := stage.bot_knock(state.position, state.is_crouched(), tick, knock_limits)
 
 		if thrown != Vector3.ZERO:
 			_knocked_tick = tick

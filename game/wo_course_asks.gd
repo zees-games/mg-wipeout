@@ -1,6 +1,11 @@
 extends "wo_course_move.gd"
 ## What a stand-in asks of the course: hazards on a path, what is supported, the tile grids.
 
+const WoNative := preload("wo_native.gd")
+## What `GSSimHazards` replaces: a developer's own of any keeps every knock in script.
+const KNOCK_HOOKS: PackedStringArray = ["knock", "path_clear_script", "_hazard_centre", "_hazard_reach",
+	"_knock_spinner", "_knock_pendulum", "_knock_pusher", "_knock_fall", "_yaw_basis"]
+
 ## Whether an arm at head height — one to duck, not jump — turns within [param radius] of
 ## [param at]. Only a spinner is ducked: a pendulum's ball sweeps up through crouching height
 ## at the ends of its swing, so a duck under one is a slow crawl into it.
@@ -105,9 +110,8 @@ func path_clear_script(from: Vector3, to: Vector3, tick: int, speed: float, marg
 	return true
 
 
-## Whether a stand-in's asks ([method bot_knock], [method path_clear]) go to gs-sim's `GSSimHazards` when the
-## library has it: the course's hazards written once per build, each ask one call. A player's own knock
-## ([method knock], in [WoPlayer]'s tick) stays in script. Off: the script for everything.
+## Whether [method bot_knock] and [method path_clear] go to gs-sim's `GSSimHazards` when the library has it: the
+## course's hazards written once per build, each ask one call. Off: the script for everything.
 static var native_knock := true
 ## Whether every native ask is asked of the script too: any difference is an error and the script's answer wins.
 static var knock_verify := false
@@ -122,7 +126,7 @@ var _native_rate := -1
 var _native_cull := true
 
 
-## [method knock] for a stand-in: gs-sim's answer when the library has the hazards module, the script's otherwise.
+## [method knock] for a stand-in, and for every player's own tick: gs-sim's answer when the library has the hazards module, the script's otherwise.
 ## The same throw to the bit (`headless_native_knock`).
 func bot_knock(feet: Vector3, crouched: bool, tick: int, limits: Vector3) -> Vector3:
 	var native: Variant = hazards_native()
@@ -176,7 +180,7 @@ func drop_native_hazards() -> void:
 
 
 func _make_native_hazards() -> Variant:
-	if not GSSim.has(&"hazards"):
+	if not GSSim.has(&"hazards") or WoNative.overridden(self, "wo_course.gd", KNOCK_HOOKS, "course hazards"):
 		return null
 
 	var table: Variant = ClassDB.instantiate(&"GSSimHazards")

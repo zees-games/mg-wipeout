@@ -115,7 +115,7 @@ func _protect_from_hurts(player: WoPlayer) -> void:
 
 	for node: GSMapVolumeNode in stage.io.world.volumes.nodes:
 		if node.volume.kind == "hurt" and node.entity != null and node.volume.touches_column(feet, tall):
-			held[node.entity] = true
+			held[node.entity] = node
 
 	if not held.is_empty():
 		_hurt_grace[player.player_id] = held
@@ -137,9 +137,11 @@ func _release_hurt_grace() -> void:
 		var tall := player.controller.tunables.stand_height if player.controller.tunables != null else 1.8
 		var held: Dictionary = _hurt_grace[id]
 
-		for node: GSMapVolumeNode in stage.io.world.volumes.nodes:
-			if held.has(node.entity) and not node.volume.touches_column(feet, tall):
-				held.erase(node.entity)
+		for entity: Variant in held.keys():
+			var node: GSMapVolumeNode = held[entity]
+
+			if not node.volume.touches_column(feet, tall):
+				held.erase(entity)
 
 		if held.is_empty():
 			_hurt_grace.erase(id)

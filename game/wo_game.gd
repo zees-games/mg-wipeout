@@ -2160,15 +2160,18 @@ func set_tick_rate(rate: int) -> bool:
 
 
 ## Falls, checkpoints and the finish: everything about a runner that is the server's to say.
-## A height comparison, not a trigger volume, for the fall: something falling fast crosses a thin trigger between two
-## ticks without being inside it.
+## The fall is a height, not a trigger volume: something falling fast crosses a thin trigger between two ticks.
 func _watch_progress() -> void:
 	if stage == null or stage.doc.is_empty():
 		return
 
+	stage.ask_zones(players.values())
+	var seat := -1
+
 	for id: StringName in players:
 		var player: WoPlayer = players[id]
 		var feet := player.controller.state.position
+		seat += 1
 
 		# The knock happens inside the player's own tick (see [WoPlayer]); this is where the
 		# server notices one happened, for the numbers.
@@ -2178,9 +2181,8 @@ func _watch_progress() -> void:
 			if progress != null:
 				progress.on_knocked(id)
 
-			# What the knock costs: course only, authority only (the throw was predicted, the health is decided).
-			# Once a second at most: a ram holding somebody against its stop re-throws them every few ticks and
-			# killed a pinned stand-in in a second.
+			# What the knock costs: on the course, by the authority, once a second at most (a ram holding somebody
+			# against its stop re-throws them every few ticks and killed a pinned stand-in in a second).
 			var hurt_since := _tick - int(player.get_meta(&"knock_hurt_tick", -100000))
 			if hurt_since >= tick_rate:
 				var amount := player.last_knock_speed * config.knock_damage_per_speed
@@ -2193,28 +2195,26 @@ func _watch_progress() -> void:
 
 		_watch_landing(player, feet)
 
-		if feet.y < stage.water_height() or stage.in_kill(feet):
+		if feet.y < stage.water_height() or stage.kills(seat, feet):
 			_fell(player)
 			continue
 
 		if not stage.is_course() or player.finished or phase != Phase.COURSE:
 			continue
 
-		# A teleport pad moves whoever is on it, course in play only. The destination is not on
-		# a pad, so nobody is sent twice.
-		var sent := stage.teleport_at(feet)
+		# A teleport pad moves whoever is on it. The destination is not on a pad, so nobody is sent twice.
+		var sent := stage.sends(seat, feet)
 
 		if not sent.is_empty():
 			player.place_at(sent[0] as Vector3, float(sent[1]))
 
-			# A stand-in carries on from the route point nearest where it was sent, not the pad's
-			# own point (which is a long way behind it now).
+			# A stand-in carries on from the route point nearest where it was sent; the pad's own is far behind.
 			if player.is_bot:
 				_bot_route[player.player_id] = _route_after(sent[0] as Vector3)
 
 			continue
 
-		var crossed := stage.checkpoint_at(feet)
+		var crossed := stage.crosses(seat, feet)
 
 		if crossed > player.checkpoint:
 			player.checkpoint = crossed
@@ -2224,7 +2224,7 @@ func _watch_progress() -> void:
 
 		# A covered seat is not counted across: its client cannot see or move, so a carrier
 		# that took it over the line would give it a place (and points) it did not race for.
-		if stage.in_finish(feet) and can_be_harmed(player.player_id):
+		if stage.finishes(seat, feet) and can_be_harmed(player.player_id):
 			_finish(player)
 
 

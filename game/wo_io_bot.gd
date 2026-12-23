@@ -4,6 +4,7 @@ extends RefCounted
 ## baked from static colliders, to the finish; teleports are edges and kill volumes are cut out ([GSBotLinks]).
 ## Movers are left out of the bake, so where the way on needs one the path ends short; [method reaches_finish] says.
 
+const WoNative := preload("wo_native.gd")
 const CHANNEL := "wo.io_bot"
 
 ## Metres a path point is reached within, and ticks between new paths.
@@ -33,6 +34,15 @@ const DOCK_REACH := 1.4
 const HOP_REACH := 0.7
 ## Metres from a ladder edge's foot at which the climb starts.
 const LADDER_REACH := 0.7
+## Metres from a path point, flat, at which a leg's end lies on the path, and the height either end may be off by.
+const LEG_END := 0.6
+const LEG_HEIGHT := 1.0
+## The kinds of leg [method _leg_at] looks through, and what gs-sim's `GSSimCourseLegs` replaces of it.
+enum Legs { HOPS, LADDERS }
+## How near each of them has to be, as the library takes it.
+const HOP_NEAR: PackedFloat64Array = [HOP_REACH, LEG_END, LEG_HEIGHT]
+const LADDER_NEAR: PackedFloat64Array = [LADDER_REACH, LEG_END, LEG_HEIGHT]
+const LEG_HOOKS: PackedStringArray = ["_leg_script", "_path_uses"]
 ## Metres ahead of the feet a hurt volume is looked for.
 const KILL_LOOK := 1.3
 ## Ticks held at a kill edge before the edge is given up, and ticks another mesh point is walked to in its place.
@@ -79,6 +89,13 @@ var _ladder_rides: Array[Dictionary] = []
 ## The ladder being climbed (gs-bot's step function), or null.
 var _climb: GSBotClimb = null
 var _hops_for: NavigationMesh = null
+## The same legs in gs-sim, or null: no library, or a script overrides one of [constant LEG_HOOKS].
+var _legs: Variant = null
+static var native_legs := true
+## Whether every native leg is looked for in script too: a difference is an error and the script's answer wins.
+static var legs_verify := false
+static var legs_checked := 0
+static var legs_differ := 0
 ## The map's hurt volumes (and bounds) [method _kill_ahead] tests, indexed once per world.
 var _hurt_for: GSMapWorld = null
 var _hurt_nodes: Array[GSMapVolumeNode] = []
@@ -356,13 +373,13 @@ func _climb_step(feet: Vector3, tick: int, command: GSFpsCommand) -> bool:
 	if _climb == null:
 		if links == null or not _path_has_ladder():
 			return false
-		for ride in _ladder_rides:
-			var from: Vector3 = ride["from"]
-			if Vector2(from.x - feet.x, from.z - feet.z).length() < LADDER_REACH and absf(from.y - feet.y) < 1.0 and _path_uses(ride):
-				var ladder := links.ladder_of(int(ride["id"]))
-				if not ladder.is_empty():
-					_climb = GSBotClimb.begin(ladder, now)
-					break
+		var at := _leg_at(Legs.LADDERS, feet, 0)
+		while at >= 0:
+			var ladder := links.ladder_of(int(_ladder_rides[at]["id"]))
+			if not ladder.is_empty():
+				_climb = GSBotClimb.begin(ladder, now)
+				break
+			at = _leg_at(Legs.LADDERS, feet, at + 1)
 		if _climb == null:
 			return false
 	var r := _climb.step(feet, now)
@@ -389,13 +406,35 @@ func _path_has_ladder() -> bool:
 func _at_hop(feet: Vector3) -> bool:
 	if _hops_for != nav.mesh:
 		_index_rides()
-	for hop in _hops:
-		var from: Vector3 = hop["from"]
+	return _leg_at(Legs.HOPS, feet, 0) >= 0
+
+
+## The first leg of [param kind], from index [param since] on, that starts at [param feet] and that the path takes; or -1.
+func _leg_at(kind: Legs, feet: Vector3, since: int) -> int:
+	if _legs == null or not native_legs:
+		return _leg_script(kind, feet, since)
+	var leg: int = _legs.leg_at(kind, feet, _path, HOP_NEAR if kind == Legs.HOPS else LADDER_NEAR, since)
+	if legs_verify:
+		var script := _leg_script(kind, feet, since)
+		legs_checked += 1
+		if script != leg:
+			legs_differ += 1
+			push_error("WoIoBot._leg_at: native %d, script %d at %s" % [leg, script, feet]) # perf-lint: allow string_build a failed check, legs_verify only
+			return script
+	return leg
+
+
+## [method _leg_at] in script: the fallback with no library, and the twin [member legs_verify] holds it to.
+func _leg_script(kind: Legs, feet: Vector3, since: int) -> int:
+	var legs := _hops if kind == Legs.HOPS else _ladder_rides
+	var reach := HOP_REACH if kind == Legs.HOPS else LADDER_REACH
+	for i in range(since, legs.size()):
+		var from: Vector3 = legs[i]["from"]
 		var dx: float = from.x - feet.x
 		var dz: float = from.z - feet.z
-		if dx * dx + dz * dz < HOP_REACH * HOP_REACH and absf(from.y - feet.y) < 1.0 and _path_uses(hop):
-			return true
-	return false
+		if dx * dx + dz * dz < reach * reach and absf(from.y - feet.y) < LEG_HEIGHT and _path_uses(legs[i]):
+			return i
+	return -1
 
 
 func _index_rides() -> void:
@@ -410,12 +449,27 @@ func _index_rides() -> void:
 			_ladder_rides.append(ride)
 		elif id >= GSBotLinks.HOP_ID:
 			_hops.append(ride)
+	_legs = _make_legs()
+
+
+func _make_legs() -> Variant:
+	if not GSSim.has(&"course_legs") or WoNative.overridden(self, "wo_io_bot.gd", LEG_HOOKS, "bot legs"):
+		return null
+	var table: Variant = ClassDB.instantiate(&"GSSimCourseLegs")
+	for kind: Legs in [Legs.HOPS, Legs.LADDERS]:
+		var from := PackedVector3Array()
+		var to := PackedVector3Array()
+		for ride in _hops if kind == Legs.HOPS else _ladder_rides:
+			from.append(ride["from"])
+			to.append(ride["to"])
+		table.set_legs(kind, from, to)
+	return table
 
 
 func _path_uses(leg: Dictionary) -> bool:
 	var to: Vector3 = leg["to"]
 	for point in _path:
-		if Vector2(point.x - to.x, point.z - to.z).length() < 0.6 and absf(point.y - to.y) < 1.0:
+		if Vector2(point.x - to.x, point.z - to.z).length() < LEG_END and absf(point.y - to.y) < LEG_HEIGHT:
 			return true
 	return false
 

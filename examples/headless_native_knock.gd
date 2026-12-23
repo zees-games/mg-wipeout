@@ -4,10 +4,11 @@ const WoCatalogue := preload("../game/wo_catalogue.gd")
 const WoConfig := preload("../game/wo_config.gd")
 const WoCourse := preload("../game/wo_course.gd")
 const WoGame := preload("../game/wo_game.gd")
+const WoNative := preload("../game/wo_native.gd")
 
 ## What a stand-in asks of the course's hazards goes to gs-sim's `GSSimHazards` when the library is there, and it must
 ## answer as the script does, on every course, with the cull on and off, native_knock off, a rebuilt course and a field
-## of stand-ins with knock_verify on; then the saving, timed native and script. [code]GS_SIM_REQUIRE_NATIVE=1[/code] (CI) fails without it.
+## of stand-ins with knock_verify on. The same for the zones (`GSSimZones`), and for a script that overrides one; then the saving, timed native and script. [code]GS_SIM_REQUIRE_NATIVE=1[/code] (CI) fails without it.
 
 const TICK_RATE := 64
 const TICK := 1.0 / float(TICK_RATE)
@@ -69,6 +70,19 @@ func _run() -> void:
 	_done += 1
 
 	_entered += 1
+	print("every course and arena: seeded points in and near its zones, native against the script")
+	# An older pinned library has the hazards and not the zones: the script answers, and there is nothing to compare.
+	var zones := GSSim.has(&"zones")
+	if zones:
+		await _zones_section(catalogue, ids)
+	_done += 1
+
+	_entered += 1
+	print("a developer's own zone or hazard function is asked, not the library")
+	_overrides_section()
+	_done += 1
+
+	_entered += 1
 	print("native_knock off asks the script; a rebuilt course writes its table again")
 	var doc: Dictionary = catalogue.courses[StringName(LIVE_COURSE)]
 	var game := await _fresh_world(doc)
@@ -83,19 +97,8 @@ func _run() -> void:
 	_done += 1
 
 	_entered += 1
-	print("a field racing with knock_verify: the script beside every live ask")
-	game = await _round(doc)
-	WoCourse.knock_checked = 0
-	WoCourse.knock_differ = 0
-	WoCourse.knock_verify = true
-	for i in range(LIVE_TICKS):
-		game.simulate(TICK)
-		if i % 512 == 0:
-			await get_tree().process_frame
-	WoCourse.knock_verify = false
-	print("  %d asks checked, %d differ" % [WoCourse.knock_checked, WoCourse.knock_differ])
-	_check(WoCourse.knock_checked > 100, "the stand-ins asked", str(WoCourse.knock_checked))
-	_check(WoCourse.knock_differ == 0, "and no ask differs", str(WoCourse.knock_differ))
+	print("a field racing with knock_verify and zones_verify: the script beside every live ask")
+	await _live_section(doc)
 	_done += 1
 
 	_entered += 1
@@ -107,7 +110,7 @@ func _run() -> void:
 		remove_child(_world)
 		_world.free()
 		_world = null
-	_report_sections(_entered, _done, 6, 13)
+	_report_sections(_entered, _done, 8, 21 if zones else 16)
 
 
 func _seeded_section(catalogue: WoCatalogue, ids: Array) -> void:
@@ -170,6 +173,97 @@ func _seeded_section(catalogue: WoCatalogue, ids: Array) -> void:
 	_check(asked > 0 and hits >= asked / 200, "the asks hit hazards often enough to mean something", "%d of %d" % [hits, asked])
 	_check(runs > 0 and blocked > 0 and blocked < runs, "and the runs are both clear and blocked", "%d of %d blocked" % [blocked, runs])
 	_check(differ.is_empty(), "the native knock and path_clear answer as the script does", "; ".join(differ))
+
+
+func _live_section(doc: Dictionary) -> void:
+	var game := await _round(doc)
+	WoCourse.knock_checked = 0
+	WoCourse.knock_differ = 0
+	WoCourse.knock_verify = true
+	WoCourse.zones_checked = 0
+	WoCourse.zones_differ = 0
+	WoCourse.zones_verify = true
+	_count_calls(true)
+	for i in range(LIVE_TICKS):
+		game.simulate(TICK)
+		if i % 512 == 0:
+			await get_tree().process_frame
+	WoCourse.knock_verify = false
+	WoCourse.zones_verify = false
+	var calls := _count_calls(false)
+	print("  gs-sim calls in %d ticks: %s" % [LIVE_TICKS, calls])
+	print("  %d zone asks checked, %d differ" % [WoCourse.zones_checked, WoCourse.zones_differ])
+	if GSSim.has(&"zones"):
+		_check(int(calls.get("GSSimZones.first_in", 0)) > 100, "the round asked gs-sim for its zones", str(calls))
+		_check(WoCourse.zones_checked > 100 and WoCourse.zones_differ == 0, "and no zone differs", str(WoCourse.zones_differ))
+	print("  %d asks checked, %d differ" % [WoCourse.knock_checked, WoCourse.knock_differ])
+	_check(WoCourse.knock_checked > 100, "the stand-ins asked", str(WoCourse.knock_checked))
+	_check(WoCourse.knock_differ == 0, "and no ask differs", str(WoCourse.knock_differ))
+
+
+func _zones_section(catalogue: WoCatalogue, ids: Array) -> void:
+	var points := 0
+	var inside := 0
+	WoCourse.zones_verify = true
+	WoCourse.zones_checked = 0
+	WoCourse.zones_differ = 0
+	for id: StringName in ids:
+		var doc: Dictionary = catalogue.courses.get(id, catalogue.arenas.get(id, {}))
+		var game := await _fresh_world(doc)
+		var _built := game.build_stage(doc)
+		var stage: WoCourse = game.stage
+		var zones: Array = doc.get("checkpoints", []).duplicate()
+		if stage.is_course():
+			zones.append(doc["finish"])
+		for piece: Dictionary in stage.pieces:
+			if str(piece["kind"]) in ["kill", "teleport"]:
+				zones.append(piece["spec"])
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(String(id)) ^ SEED
+		var feet := PackedVector3Array()
+		for zone: Dictionary in zones:
+			var reach: Vector3 = (zone["size"] as Vector3) * 0.7 + Vector3.ONE * 0.5
+			for _i in range(40):
+				feet.append((zone["at"] as Vector3) + Vector3(rng.randf_range(-reach.x, reach.x),
+					rng.randf_range(-reach.y, reach.y), rng.randf_range(-reach.z, reach.z)))
+		stage.ask_points(feet)
+		points += feet.size()
+		for seat in range(feet.size()):
+			var held := stage.kills(seat, feet[seat])
+			held = not stage.sends(seat, feet[seat]).is_empty() or held
+			held = stage.crosses(seat, feet[seat]) >= 0 or held
+			held = stage.finishes(seat, feet[seat]) or held
+			inside += 1 if held else 0
+	WoCourse.zones_verify = false
+	print("  %d points, %d in a zone; %d answers checked, %d differ" % [
+		points, inside, WoCourse.zones_checked, WoCourse.zones_differ])
+	_check(WoCourse.zones_checked == points * 4, "gs-sim answered every point", "%d of %d" % [WoCourse.zones_checked, points * 4])
+	_check(inside > points / 20 and inside < points, "points fall both in and out of the zones", "%d of %d" % [inside, points])
+	_check(WoCourse.zones_differ == 0, "and every answer is the script's", str(WoCourse.zones_differ))
+
+
+func _overrides_section() -> void:
+	var stock := WoCourse.new()
+	_check(not WoNative.overridden(stock, "wo_course.gd", WoCourse.ZONE_HOOKS, "zones")
+		and not WoNative.overridden(stock, "wo_course.gd", WoCourse.KNOCK_HOOKS, "hazards"), "the stock course keeps the library")
+	stock.free()
+	for case: Array in [["func in_kill(_feet: Vector3) -> bool:\n\treturn true\n", WoCourse.ZONE_HOOKS],
+			["func _hazard_reach(_piece: Dictionary) -> float:\n\treturn 1.0\n", WoCourse.KNOCK_HOOKS]]:
+		var script := GDScript.new()
+		script.source_code = "extends \"%s\"\n\n%s" % [(WoCourse as Script).resource_path, case[0]]
+		var parsed := script.reload()
+		var course: Node = script.new() if parsed == OK else null
+		_check(course != null and WoNative.overridden(course, "wo_course.gd", case[1], "test"), "an override of it turns the library off")
+		if course != null:
+			course.free()
+
+
+## Starts or stops gs-sim's count of its own calls, and hands back what it counted since the last time.
+func _count_calls(on: bool) -> Dictionary:
+	if not ClassDB.class_exists(&"GSSimCalls"):
+		return {}
+	ClassDB.class_call_static(&"GSSimCalls", &"set_enabled", on)
+	return ClassDB.class_call_static(&"GSSimCalls", &"take")
 
 
 ## [method WoCourse.high_arm_near], [method WoCourse.tile_cell] and [method WoCourse.tile_columns] walk the kept spinners
