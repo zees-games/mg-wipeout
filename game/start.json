@@ -1,8 +1,8 @@
 {
-    "id": "mg-wipeout",
-    "name": "Wipeout",
-    "settings": "wipeout",
-    "bots": 8,
+	"id": "wipeout",
+	"name": "Wipeout",
+	"settings": "wipeout",
+	"bots": 8,
 	"server_scene": "res://scenes/wo_server.tscn",
 	"module": "res://game/wo_module.gd",
 	"max_players": 24
