@@ -13,6 +13,7 @@ config_version=5
 config/name="Wipeout"
 config/description="Players race obstacle courses over open water; if two or more finish, they fight a final death in a random arena with props to throw and weapons on the floor."
 run/main_scene="res://game/wo.tscn"
+run/main_scene.template="res://addons/gs_menu/launch/gs_native_start.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://branding/icon.png"
 config/windows_native_icon="res://branding/icon.ico"
