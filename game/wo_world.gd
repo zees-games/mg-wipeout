@@ -285,11 +285,9 @@ static func build(spec: Dictionary, physics: Object) -> StaticBody3D:
 	return body
 
 
-## The map's own world through gs-map's [GSMapWorld] (models, entity logic, volumes); [param hooks] is what the
-## game plugs in (damage, move, event, send). The stage sets the bodies' layer. Null with a line when the files
-## or the source document are missing.
-## [param defer]: build everything but the meshes now (GSMapWorld option defer_draw), for a drawing client whose
-## build is sliced; the caller then draws them with [method GSMapSlicedBuild.world_draw]. The build order is the same.
+## The map's own world through gs-map's [GSMapWorld]; [param hooks] is what the game plugs in (damage, move, event, send), the
+## stage sets the bodies' layer; null with a line when files or source document are missing. [param defer] builds all but the
+## meshes (option defer_draw) for a drawing client, which draws them with [method GSMapSlicedBuild.world_draw] in the same order.
 static func build_io(spec: Dictionary, hooks: Dictionary, authoritative: bool, draw: bool, rate: int,
 		defer: bool = false) -> GSMapWorld:
 	var mesh_id := str(spec.get("mesh", ""))

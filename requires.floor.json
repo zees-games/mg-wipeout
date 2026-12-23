@@ -1,14 +1,9 @@
 {
   "format": 1,
   "addons": {
-    "gs_map": 53,
-    "gs_game": 82,
-    "gs_menu": 29,
-    "gs_ui": 35,
     "gs_mobile": 1,
     "gs_net": 30,
     "gs_player_controller": 61,
-    "gs_props": 13,
     "gs_team": 6,
     "zee_weapons": 11
   }

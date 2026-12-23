@@ -484,12 +484,9 @@ func _dress_camera() -> void:
 	_warm_weapon_views()
 
 
-## Builds each weapon that can lie about once on a hidden view model under the loading cover
-## ([ZeeWeaponViewWarm] holds the gate's `weapons` reason until done), so the first pickup of a gun
-## neither loads its model nor compiles its materials mid-race (why a bare view model: docs/comment-notes.md).
-## On zee API 13+ nothing is held at the start of a race, so start_split holds no gate: the pool's
-## models load into ZeeModelCache on threads and each view is built at its first pickup
-## (`--cl_weapon_views_deferred=0` restores the full build under the cover).
+## Builds each weapon that can lie about once on a hidden view model under the loading cover ([ZeeWeaponViewWarm] holds the gate's
+## `weapons` reason), so a first pickup neither loads nor compiles mid-race (docs/comment-notes.md). On zee API 13+ nothing is
+## held: models load on threads and each view builds at first pickup (`--cl_weapon_views_deferred=0` restores the full build).
 func _warm_weapon_views() -> void:
 	if _views_warmed or camera == null or game == null:
 		return

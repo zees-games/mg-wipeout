@@ -36,7 +36,7 @@ enum Phase {
 
 ## The course, or during a final death the arena. One node, rebuilt. See [method _begin_handover].
 var stage: WoCourse = null
-## F9 spawn editing over the stage ([WoSpawnEdit]), found by the stage through its parent; made when the first workbench wires it.
+## F9 spawn editing over the stage ([WoSpawnEdit]), which the stage reaches through its parent; made when the first workbench wires it.
 var spawn_model: GSGameMapEditSpawns = null
 
 var props: GSPropSpawner = null
