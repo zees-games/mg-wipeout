@@ -21,10 +21,6 @@ const CHANNEL := "wo.game"
 ## autoload: a server and a client in one process are two of these.
 const SERVICE := &"wo_game"
 
-## Where a host that runs this game with no server (the client shell's Solo play) publishes
-## the map packs it mounted for it. See [method solo_map_dirs].
-const SOLO_SERVICE := &"gs_solo"
-
 ## Snapshots a second. Thirty, like mg-smash-copter: what a player reads continuously here is
 ## other people on moving ground, and at twenty a rider on a turntable steps.
 const NET_SNAPSHOT_RATE := 30
@@ -252,10 +248,8 @@ func _ready() -> void:
 	if authoritative:
 		catalogue = WoCatalogue.new()
 		var _loaded := catalogue.load_from(config.course_directory)
-		# Solo in the client shell: the map packs it mounted for this game, which a server
-		# would have named. See [method solo_map_dirs].
-		for root in solo_map_dirs("courses"):
-			var _added := catalogue.add_directory(root)
+		# With no server: the map packs on disk, and each one downloaded later.
+		GSGameMapPacks.follow(catalogue.add_directory, "courses", _maps_arrived)
 		# The Workshop's courses, solo only by the index's own session (an online session lists none).
 		catalogue.follow_content(GSContentIndex.shared(), WoCatalogue.accepted_map_kinds())
 		var _rotation := load_rotation()
@@ -315,14 +309,11 @@ func apply_pass_through() -> void:
 	body_rules.apply_exceptions(entries)
 
 
-## The `<pack>/<subdir>` directories of map packs a host with no server has mounted (the client shell's Solo play).
-## Read as the module reads its server's ([GSGameContent]). Empty elsewhere. Duck-typed, because a delivered game may
-## not name a host's class.
-static func solo_map_dirs(subdir: String) -> PackedStringArray:
-	var host: Object = GSRegistry.get_service(SOLO_SERVICE)
-	if host == null or not host.has_method(&"map_dirs"):
-		return PackedStringArray()
-	return host.call(&"map_dirs", subdir)
+## A map pack finished downloading: it joins the rotation, and is laid out if there was nothing to play.
+func _maps_arrived() -> void:
+	var _rotation := load_rotation()
+	if map_doc.is_empty():
+		_lay_out_course()
 
 
 func _exit_tree() -> void:
