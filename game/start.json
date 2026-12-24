@@ -14,7 +14,7 @@
 		{"key": "wo_courses_per_round", "label": "Courses per round", "type": "int", "default": 3, "min": 1, "max": 12, "step": 1},
 		{"key": "wo_course_seconds", "label": "Time per course (seconds)", "type": "int", "default": 360, "min": 10, "max": 1200, "step": 5},
 		{"key": "wo_warmup_seconds", "label": "Warmup (seconds)", "type": "int", "default": 10, "min": 0, "max": 300, "step": 1},
-		{"key": "wo_team_count", "label": "Teams", "type": "int", "default": 0, "min": 0, "max": 6, "step": 1, "description": "0 for everybody alone."},
+		{"key": "wo_team_count", "label": "Teams", "type": "choice", "default": 0, "choices": [{"value": 0, "label": "Everyone alone"}, {"value": 2, "label": "2 teams"}, {"value": 3, "label": "3 teams"}, {"value": 4, "label": "4 teams"}, {"value": 5, "label": "5 teams"}, {"value": 6, "label": "6 teams"}]},
 		{"key": "wo_allow_team_choice", "label": "Players choose their team", "type": "bool", "default": true},
 		{"key": "wo_health_enabled", "label": "Health", "type": "bool", "default": true},
 		{"key": "wo_friendly_fire", "label": "Friendly fire", "type": "bool", "default": false},
