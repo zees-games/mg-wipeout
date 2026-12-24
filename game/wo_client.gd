@@ -1290,6 +1290,10 @@ func spectate_step(direction: int) -> void:
 			var _denied := audio.deny()
 
 
+## Everybody's figure of one frame, posed in one native call at the end of [method present_frame].
+static var _figures := GSHumanoidFigureBatch.new()
+
+
 ## Everything a frame draws that a tick does not: the netcode's interpolation (nothing else calls
 ## `interpolate_frame`), every body, every beacon. Returns bodies shown. Static so the net suite drives exactly this.
 ## [param first_person] hides their own body; [param alpha] is the fraction through the tick (-1: from the engine).
@@ -1330,7 +1334,7 @@ static func present_frame(
 
 		# And whoever a spectator is looking out of: a camera inside somebody's head draws the
 		# inside of their head.
-		if body.present_body((mine and first_person) or body == watched, at, colour):
+		if body.present_body((mine and first_person) or body == watched, at, colour, _figures):
 			shown += 1
 
 		# Every player's beacon, this client's own included — somebody who has been beaconed
@@ -1338,6 +1342,7 @@ static func present_frame(
 		# placed where this frame draws them rather than where the last one did.
 		var _pinged := body.present_beacon(delta, at, mine)
 
+	var _posed := _figures.flush()
 	return shown
 
 

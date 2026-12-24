@@ -520,10 +520,14 @@ func present_beacon(delta: float, at: Vector3, local_view: bool) -> bool:
 	return beacon_marker.advance(delta)
 
 
+## What the figure is told of its movement, kept so a frame builds no dictionary.
+var _motion: Dictionary = {}  # perf-lint: allow untyped_array the native figure takes it untyped
+
+
 ## Draws this player's body for one frame at [param at]. Client side. Returns whether shown.
 ##
 ## Shown for everybody but the one the camera belongs to in first person, and anybody dead.
-func present_body(own_view: bool, at: Vector3, team_colour: Color) -> bool:
+func present_body(own_view: bool, at: Vector3, team_colour: Color, batch: GSHumanoidFigureBatch = null) -> bool:
 	var shown := not own_view and is_alive()
 
 	if figure == null:
@@ -549,16 +553,15 @@ func present_body(own_view: bool, at: Vector3, team_colour: Color) -> bool:
 	if shown and controller != null:
 		var velocity := controller.state.velocity
 		# In the air, rising or falling, ducked: the people jump and duck as the runner does.
-		figure.set_motion({
-			"on_floor": controller.state.mode == GSFpsState.Mode.GROUND,
-			"vertical": velocity.y,
-			# Ducked past halfway, as the view model and every other game read it:
-			# `is_crouched()` is any crouch at all, which drew the first frame of a duck as one.
-			"crouched": controller.state.crouch_fraction > 0.5,
-			# The view's pitch: the upper body, the head and anything held follow it.
-			"aim": deg_to_rad(controller.state.pitch),
-		})
-		figure.pose(at, deg_to_rad(controller.state.yaw), Vector2(velocity.x, velocity.z).length())
+		_motion["on_floor"] = controller.state.mode == GSFpsState.Mode.GROUND
+		_motion["vertical"] = velocity.y
+		# Ducked past halfway, as the view model and every other game read it:
+		# `is_crouched()` is any crouch at all, which drew the first frame of a duck as one.
+		_motion["crouched"] = controller.state.crouch_fraction > 0.5
+		# The view's pitch: the upper body, the head and anything held follow it.
+		_motion["aim"] = deg_to_rad(controller.state.pitch)
+		figure.set_motion(_motion)
+		figure.pose(at, deg_to_rad(controller.state.yaw), Vector2(velocity.x, velocity.z).length(), batch)
 
 	return shown
 
