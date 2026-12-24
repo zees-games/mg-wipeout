@@ -110,6 +110,109 @@ func path_clear_script(from: Vector3, to: Vector3, tick: int, speed: float, marg
 	return true
 
 
+## What [method bot_hop] answers, as bits: duck a high arm, jump a low one.
+const HOP_DUCK := 1
+const HOP_JUMP := 2
+## What a stand-in's `GSSimHazards` look ahead replaces on top of [constant KNOCK_HOOKS].
+const HOP_HOOKS: PackedStringArray = ["bot_knock", "bot_hop_script", "bot_wait_script"]
+
+
+## What a stand-in at [param at] running along [param heading] at [param speed] should do about the next half
+## second: [constant HOP_DUCK] and [constant HOP_JUMP]. [param high_arm]: a high arm is near ([method high_arm_near]).
+func bot_hop(at: Vector3, heading: Vector3, speed: float, tick: int, rate: int, high_arm: bool, limits: Vector3) -> int:
+	var native: Variant = hazards_native()
+
+	if native == null or not _native_hop:
+		return bot_hop_script(at, heading, speed, tick, rate, high_arm, limits)
+
+	var asked: int = native.hop(at, heading, speed, tick, rate, high_arm, limits)
+
+	if knock_verify and not _hop_agrees(asked, bot_hop_script(at, heading, speed, tick, rate, high_arm, limits)):
+		return bot_hop_script(at, heading, speed, tick, rate, high_arm, limits)
+
+	return asked
+
+
+## [method bot_hop] in script: the fallback with no library, and the twin [member knock_verify] holds it to.
+func bot_hop_script(at: Vector3, heading: Vector3, speed: float, tick: int, rate: int, high_arm: bool,
+		limits: Vector3) -> int:
+	var out := 0
+
+	# The same three moments the hop always asked about (a fifth to two fifths of a second:
+	# when a jump's feet are over a low arm), plus the two either side for the duck, which
+	# has to start earlier and last longer.
+	for ahead: float in HOP_AHEAD:
+		var standing := at + heading * speed * ahead
+		var then := tick + int(ahead * rate)
+
+		if bot_knock(standing, false, then, limits) == Vector3.ZERO:
+			continue
+
+		# [b]A high arm is ducked, never jumped.[/b] If crouching (at the crouch speed) clears what standing does
+		# not, the arm is high; jumping into it is the one wrong answer.
+		if high_arm and bot_knock(at + heading * speed * 0.4 * ahead, true, then, limits) == Vector3.ZERO:
+			out |= HOP_DUCK
+		elif ahead >= 0.2 and ahead <= 0.4 \
+				and bot_knock(standing + Vector3(0.0, 1.0, 0.0), false, then, limits) == Vector3.ZERO:
+			# Only what a jump clears: a metre up a low arm has passed under, a ram or a hammer has not.
+			# Hopping a ram put the runner in it in the air (Punch Alley).
+			out |= HOP_JUMP
+
+	return out
+
+
+## Whether a jump that sets off now lands (about 0.7 s on) in a hazard's way while standing still for half a second
+## meets none.
+func bot_wait(at: Vector3, heading: Vector3, speed: float, tick: int, rate: int, limits: Vector3) -> bool:
+	var native: Variant = hazards_native()
+
+	if native == null or not _native_hop:
+		return bot_wait_script(at, heading, speed, tick, rate, limits)
+
+	var asked: bool = native.wait(at, heading, speed, tick, rate, limits)
+
+	if knock_verify and not _hop_agrees(int(asked), int(bot_wait_script(at, heading, speed, tick, rate, limits))):
+		return not asked
+
+	return asked
+
+
+## [method bot_wait] in script: the fallback with no library, and the twin [member knock_verify] holds it to.
+func bot_wait_script(at: Vector3, heading: Vector3, speed: float, tick: int, rate: int, limits: Vector3) -> bool:
+	var lands := false
+
+	for ahead: float in LAND_AHEAD:
+		if bot_knock(at + heading * speed * ahead, false, tick + int(ahead * rate), limits) != Vector3.ZERO:
+			lands = true
+			break
+
+	if not lands:
+		return false
+
+	for ahead: float in STAND_AHEAD:
+		if bot_knock(at, false, tick + int(ahead * rate), limits) != Vector3.ZERO:
+			return false
+
+	return true
+
+
+## Counts a [member knock_verify] check of a hop ask. False, and an error, when the two differ.
+func _hop_agrees(native: int, script: int) -> bool:
+	knock_checked += 1
+
+	if native == script:
+		return true
+
+	knock_differ += 1
+	push_error("WoCourse hop ask: native %d, script %d" % [native, script])  # perf-lint: allow string_build a failed check, knock_verify only
+	return false
+
+
+## Seconds ahead a stand-in looks: for an arm, at a jump's landing, and at standing still.
+const HOP_AHEAD: PackedFloat64Array = [0.0, 0.2, 0.3, 0.4, 0.6]
+const LAND_AHEAD: PackedFloat64Array = [0.72, 0.85]
+const STAND_AHEAD: PackedFloat64Array = [0.0, 0.15, 0.3, 0.45]
+
 ## Whether [method bot_knock] and [method path_clear] go to gs-sim's `GSSimHazards` when the library has it: the
 ## course's hazards written once per build, each ask one call. Off: the script for everything.
 static var native_knock := true
@@ -122,6 +225,8 @@ static var knock_differ := 0
 ## The native table for this build: null before the first ask, without the module, or for a hazard it could not take.
 var _native_hazards: Variant = null
 var _native_built := false
+## Whether the table answers [method bot_hop] and [method bot_wait]: a gs-sim with them, and no developer's own knock.
+var _native_hop := false
 var _native_rate := -1
 var _native_cull := true
 
@@ -188,6 +293,8 @@ func _make_native_hazards() -> Variant:
 	if table == null:
 		return null
 
+	_native_hop = (table as Object).has_method(&"hop") \
+		and not WoNative.overridden(self, "wo_course.gd", HOP_HOOKS, "stand-in hops")
 	table.set_tick_rate(tick_rate)
 	table.set_cull(cull_hazards)
 	_native_rate = tick_rate

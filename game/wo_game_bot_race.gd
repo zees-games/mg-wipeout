@@ -414,34 +414,9 @@ func _bot_hop(player: WoPlayer, command: GSFpsCommand, yaw: float = NAN) -> void
 	var heading := Vector3(-sin(deg_to_rad(heading_yaw)), 0.0, -cos(deg_to_rad(heading_yaw)))
 	var at := player.controller.state.position
 	var limits := Vector3(1.0, 1.0, 1.0)
-	var duck := false
-	var jump := false
-	var high_arm := stage.high_arm_near(at, 3.0)
-
-	# The same three moments the hop always asked about (a fifth to two fifths of a second:
-	# when a jump's feet are over a low arm), plus the two either side for the duck, which
-	# has to start earlier and last longer.
-	for step in [0.0, 0.2, 0.3, 0.4, 0.6]:
-		var ahead: float = step
-		# Crouched, a bot runs at the crouch speed; standing, at the run.
-		var where_standing := at + heading * _cfg().run_speed * ahead
-		var tick := _tick + int(ahead * _rate())
-
-		if stage.bot_knock(where_standing, false, tick, limits) == Vector3.ZERO:
-			continue
-
-		# [b]A high arm is ducked, never jumped.[/b] If crouching clears what standing does
-		# not, the arm is high; jumping into it is the one wrong answer, and the hop below
-		# would give it, because all it knows is that something is coming.
-		var where_crouched := at + heading * _cfg().run_speed * 0.4 * ahead
-
-		if high_arm and stage.bot_knock(where_crouched, true, tick, limits) == Vector3.ZERO:
-			duck = true
-		elif ahead >= 0.2 and ahead <= 0.4 \
-				and stage.bot_knock(where_standing + Vector3(0.0, 1.0, 0.0), false, tick, limits) == Vector3.ZERO:
-			# Only what a jump clears: a metre up a low arm has passed under, a ram or a hammer has not.
-			# Hopping a ram put the runner in it in the air (Punch Alley).
-			jump = true
+	var asked := stage.bot_hop(at, heading, _cfg().run_speed, _tick, _rate(), stage.high_arm_near(at, 3.0), limits)
+	var duck := asked & WoCourse.HOP_DUCK != 0
+	var jump := asked & WoCourse.HOP_JUMP != 0
 
 	# Missed now and then (`wo_bot_hop_miss`), decided per half second so one arm is one
 	# decision: a stand-in that never misses an arm is the one thing on a sweeper nobody believes.
@@ -587,17 +562,8 @@ func _bot_next(player: WoPlayer, racing: Dictionary, index: int) -> int:
 ## its way and standing still for half a second is not. Hopping a sweeper's arm landed on it
 ## again, and a stand-in that did so fell on most attempts (First Splash).
 func _bot_hold_for_landing(command: GSFpsCommand, at: Vector3, heading: Vector3, limits: Vector3) -> bool:
-	var lands := false
-	for ahead in [0.72, 0.85]:
-		var where: Vector3 = at + heading * _cfg().run_speed * ahead
-		if stage.bot_knock(where, false, _tick + int(ahead * _rate()), limits) != Vector3.ZERO:
-			lands = true
-			break
-	if not lands:
+	if not stage.bot_wait(at, heading, _cfg().run_speed, _tick, _rate(), limits):
 		return false
-	for ahead in [0.0, 0.15, 0.3, 0.45]:
-		if stage.bot_knock(at, false, _tick + int(ahead * _rate()), limits) != Vector3.ZERO:
-			return false
 	command.move = Vector2.ZERO
 	command.set_button(GSFpsCommand.BUTTON_WALK, false)
 	return true

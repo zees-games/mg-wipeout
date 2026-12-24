@@ -168,11 +168,35 @@ func _seeded_section(catalogue: WoCatalogue, ids: Array) -> void:
 			blocked += 0 if script else 1
 			if got != script and differ.size() < 8:
 				differ.append("%s run %s to %s tick %d speed %.2f: native %s, script %s" % [id, from, to, tick, speed, got, script])
+		_hop_asks(stage, native, spots, rng, id, differ)
 	print("  %d courses, %d hazards; %d knocks asked (%d hit), %d runs (%d blocked)" % [ids.size(), hazards, asked, hits, runs, blocked])
 	_check(tables.is_empty(), "every course's hazards are in its native table", "; ".join(tables))
 	_check(asked > 0 and hits >= asked / 200, "the asks hit hazards often enough to mean something", "%d of %d" % [hits, asked])
 	_check(runs > 0 and blocked > 0 and blocked < runs, "and the runs are both clear and blocked", "%d of %d blocked" % [blocked, runs])
-	_check(differ.is_empty(), "the native knock and path_clear answer as the script does", "; ".join(differ))
+	_check(differ.is_empty(), "the native knock, path_clear, hop and wait answer as the script does", "; ".join(differ))
+
+
+## Seeded [method WoCourse.bot_hop] and [method WoCourse.bot_wait] asks, native against script. An older library has
+## neither, and the script answers.
+func _hop_asks(stage: WoCourse, native: Object, spots: Array, rng: RandomNumberGenerator, id: StringName,
+		differ: Array[String]) -> void:
+	if not native.has_method(&"hop"):
+		return
+	for ask in range(RUNS):
+		var at: Vector3 = spots[rng.randi_range(0, spots.size() - 1)] + Vector3(
+			rng.randf_range(-6.0, 6.0), rng.randf_range(-1.5, 2.5), rng.randf_range(-6.0, 6.0))
+		var heading := Vector3.FORWARD.rotated(Vector3.UP, rng.randf_range(0.0, TAU))
+		var speed := rng.randf_range(3.0, 12.0)
+		var tick := rng.randi_range(0, 64 * 120)
+		var high := ask % 2 == 0
+		var limits := Vector3(8.0, 22.0, 5.5)
+		var hop: int = native.call(&"hop", at, heading, speed, tick, TICK_RATE, high, limits)
+		var wait: bool = native.call(&"wait", at, heading, speed, tick, TICK_RATE, limits)
+		var script_hop := stage.bot_hop_script(at, heading, speed, tick, TICK_RATE, high, limits)
+		var script_wait := stage.bot_wait_script(at, heading, speed, tick, TICK_RATE, limits)
+		if (hop != script_hop or wait != script_wait) and differ.size() < 8:
+			differ.append("%s hop at %s tick %d: native %d %s, script %d %s" % [
+				id, at, tick, hop, wait, script_hop, script_wait])
 
 
 func _live_section(doc: Dictionary) -> void:

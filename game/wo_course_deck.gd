@@ -10,7 +10,10 @@ const HOOKS: PackedStringArray = ["supported", "supported_script", "transform_of
 	"tile_column_shift_script", "tile_crossing_clear", "tile_crossing_clear_script", "tile_column_crossable",
 	"tile_column_crossable_script", "tile_dropping", "tile_dropping_script", "_tile_up_over", "_tile_stand",
 	"_tile_cross_rows", "_mix", "_yaw_basis", "_conveyor_basis", "mover_fraction", "seesaw_angle", "carry",
-	"carry_script", "_pose_piece"]
+	"carry_script", "_pose_piece", "_place", "spinner_angle", "pendulum_angle", "pusher_extension", "pusher_transform"]
+## kind -> the child that moves, for a piece whose own node stays put.
+const MOVED_PART: Dictionary[String, NodePath] = {"spinner": ^"Arms", "pendulum": ^"Arm", "pusher": ^"Ram",
+	"conveyor": ^"Slats"}
 ## The most columns a grid may have for the script's sort (an insertion sort up to here) to keep equal ones in order,
 ## as the native one does.
 const STABLE_COLUMNS := 16
@@ -27,6 +30,10 @@ var table: Variant = null
 var count := 0
 ## Whether every grid is within [constant STABLE_COLUMNS].
 var narrow := true
+## The pieces [method pose] leaves to the script: grids and falls (they swap materials), or all of them with a gs-sim
+## that has no `pose`.
+var scripted: Array[Dictionary] = []
+var _poses := false
 var _rate := -1
 ## `[approach, tile, start delay, slack, margin seconds]`, filled per ask.
 var _pace := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0])
@@ -98,7 +105,55 @@ func _write(pieces: Array[Dictionary]) -> bool:
 			return false
 
 	count = pieces.size()
+	_poses = (table as Object).has_method(&"pose")  # perf-lint: allow dynamic_call once, when the course is built
+
+	for piece in pieces:
+		if bool(piece["moving"]) and not (_poses and _drive(piece)):
+			scripted.append(piece)
+
 	return true
+
+
+## Every moving piece gs-sim keeps the node of, placed at [param seconds] in one call.
+func pose(seconds: float) -> void:
+	if _poses:
+		table.pose(seconds)
+
+
+## Hands the node [param piece] moves to gs-sim. False leaves the piece to the script.
+func _drive(piece: Dictionary) -> bool:  # perf-lint: allow untyped_array once a piece, when the course is built
+	var spec: Dictionary = piece["spec"]  # perf-lint: allow untyped_array once a piece, when the course is built
+	var kind: String = piece["kind"]
+	var node: Node3D = piece["node"]
+
+	if node != null and MOVED_PART.has(kind):
+		node = node.get_node_or_null(MOVED_PART[kind]) as Node3D  # perf-lint: allow node_lookup once a piece, when the course is built
+
+	if node == null:
+		return false
+
+	var phase := float(spec.get("phase", 0.0))
+	var row := PackedFloat64Array()
+
+	match kind:
+		"mover", "turntable", "roller", "seesaw":
+			kind = "piece"
+		"conveyor":
+			var size: Vector3 = spec["size"]
+			kind = "slats"
+			row = [size.y, size.z, float(spec["speed"])]  # perf-lint: allow alloc once a piece, when the course is built
+		"spinner":
+			row = [float(spec["speed"]), phase]  # perf-lint: allow alloc once a piece, when the course is built
+		"pendulum":
+			row = [float(spec["swing"]), float(spec["period"]), phase]  # perf-lint: allow alloc once a piece, when the course is built
+		"pusher":
+			var at: Vector3 = spec["at"]
+			row = [at.x, at.y, at.z, float(spec.get("yaw", 0.0)),  # perf-lint: allow alloc once a piece, when the course is built
+				float(spec["reach"]), float(spec["period"]), phase, float(spec.get("duty", 0.35))]
+		_:
+			return false
+
+	return table.drive(int(piece["index"]), node, kind, row)
 
 
 func _add(piece: Dictionary) -> bool:  # perf-lint: allow all once a piece, when the course is built

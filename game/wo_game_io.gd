@@ -2,6 +2,9 @@ extends "wo_game_bot_run.gd"
 
 ## What a map's own logic does to people on a course: hurts, falls, teleports, pushes, uses and shots.
 
+const WoNative := preload("wo_native.gd")
+const IO_BODY_HOOKS: PackedStringArray = ["io_body"]
+
 const DIED_FELL := &"fell"
 const DIED_STRUCK := &"struck"
 
@@ -27,6 +30,10 @@ var _io_bodies: Array = []
 ## has left them. A map's anti-camp volume (switched on 30 s in around its spawn) would otherwise kill each
 ## respawn in the same place, forever.
 var _hurt_grace: Dictionary = {}
+## player id -> the [method io_body] a tick's step reuses. The volumes keep the bodies in them, never writing one.
+var _io_kept: Dictionary[StringName, Dictionary] = {}
+## Whether a developer's own [method io_body] is asked every tick: 1 or 0, -1 before the first look.
+var _io_body_own := -1
 ## Where each protected body stood when its volumes were last tested: one that has not moved is in the same ones.
 var _hurt_grace_at: Dictionary[StringName, Vector3] = {}
 
@@ -45,15 +52,39 @@ func _step_io() -> void:
 
 	_io_bodies.clear()
 
+	if _io_body_own < 0:
+		_io_body_own = int(WoNative.overridden(self, "wo_game_io.gd", IO_BODY_HOOKS, "io bodies"))
+	if _io_kept.size() > players.size():
+		_io_kept.clear()
+
 	if phase == Phase.COURSE:
 		for id: StringName in players:
 			var player: WoPlayer = players[id]
 
 			if player.is_alive() and not player.watching and not player.finished:
-				_io_bodies.append(io_body(player))
+				if _io_body_own == 1:
+					_io_bodies.append(io_body(player))
+				else:
+					_add_kept_body(id, player)
 
 	_release_hurt_grace()
 	stage.io.step(_tick, _io_bodies)
+
+
+## Adds [method io_body] of [param player] to this tick's, made once and then moved: only where they stand changes.
+func _add_kept_body(id: StringName, player: WoPlayer) -> void:
+	if not _io_kept.has(id) or not is_same(_io_kept[id]["body"], player):
+		_io_kept[id] = io_body(player)
+
+	var body := _io_kept[id]
+	var tunables := player.controller.tunables
+	body["position"] = player.controller.state.position
+
+	if tunables != null:
+		body["height"] = tunables.stand_height
+		body["radius"] = tunables.radius
+
+	_io_bodies.append(body)
 
 
 ## The body a map's volumes and filters see for [param player]. On no Source team (0): a map's team filter then

@@ -125,6 +125,15 @@ func pose_at(tick: int) -> void:
 func pose_at_time(seconds: float) -> void:
 	_posed_time = seconds
 	_posed_tick = -2147483648
+	var deck := native_deck()
+
+	if deck != null:
+		deck.pose(seconds)
+
+		for piece in deck.scripted:
+			_pose_piece(piece, seconds)
+
+		return
 
 	for piece in pieces:
 		if bool(piece["moving"]):
