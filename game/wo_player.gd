@@ -44,6 +44,9 @@ var config: WoConfig = null
 
 var controller: WoController = null
 var sampler: GSFpsSampler = null
+const ROSTER_WALK := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd"
+## gs-player-controller's roster walk while the game lends it (`wo_native_walk`); null ticks the controller itself.
+var walk: RefCounted = null
 var health: GSHealth = null
 
 ## The weapons, once the final death has handed some out or this player picked one up.
@@ -324,7 +327,15 @@ func simulate(tick: int, delta: float) -> void:
 
 		controller.apply_command(sampled)
 
-	controller.simulate_tick(tick, delta)
+	if walk != null:
+		var _walked: bool = walk.call(&"tick", controller, tick, delta)  # perf-lint: allow dynamic_call an addon script older pins lack
+	else:
+		controller.simulate_tick(tick, delta)
+
+
+## A new roster walk, or null on an addon below its API 79.
+static func new_walk() -> RefCounted:
+	return (load(ROSTER_WALK) as GDScript).new() if ResourceLoader.exists(ROSTER_WALK) else null
 
 
 ## Before the motor: the course where it is on this tick.

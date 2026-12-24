@@ -111,6 +111,8 @@ signal prop_shattered(at: Vector3, material: int)
 ## Whether the stage draws its sky and water. A client sets it.
 @export var draw_world: bool = false
 
+## gs-player-controller's roster walk, lent to every player while `native_walk` is on.
+var _roster_walk: RefCounted = null
 var catalogue: WoCatalogue = null
 
 ## The course the next round plays, set by the players' vote ([code]game/wo_vote.gd[/code]) or
@@ -2057,8 +2059,13 @@ func _step(delta: float) -> void:
 
 	_drive_bots()
 
+	if config.native_walk and _roster_walk == null:
+		_roster_walk = WoPlayer.new_walk()
+	var walk: RefCounted = _roster_walk if config.native_walk else null
 	for id: StringName in players:
-		(players[id] as WoPlayer).simulate(_tick, delta)
+		var mover: WoPlayer = players[id]
+		mover.walk = walk
+		mover.simulate(_tick, delta)
 
 	_use_io()
 	# Progress first: a map teleport or kill in this tick must not take a runner who has just finished.

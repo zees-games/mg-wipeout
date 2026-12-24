@@ -4,6 +4,9 @@ extends GSFpsController
 ## calling `simulate_tick` directly, so anything done around the tick is skipped on a replay and obstacles would be
 ## swept where they are now. [method _on_pre_simulate] and [method _on_post_simulate] run in replays.
 
+## The roster walk may call the two hooks below: [member before_fn] only poses the course.
+const WALK_HOOKS := true
+
 ## `func(tick: int) -> void`: put the world where it is on [param tick], before the motor runs.
 var before_fn: Callable = Callable()
 
