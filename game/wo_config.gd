@@ -121,7 +121,7 @@ extends GSConfig
 @export var instant_death: bool = false
 
 ## Players' movement ticks go through gs-player-controller's roster walk, in gs-sim; off is each controller's own tick.
-@export var native_walk: bool = false
+@export var native_walk: bool = true
 
 ## Whether crossing a checkpoint restores health, so one bad stretch is not a slow death.
 @export var checkpoint_heals: bool = true
