@@ -273,6 +273,7 @@ func label_of(id: StringName) -> String:
 
 ## True when this session has [param id], the built-in practice one included: [method playable_courses] leaves that out once there
 ## are others, but a player who asked to start on it gets it.
+# hot-script: one dictionary read, asked when a map is laid out
 func holds(id: StringName) -> bool:
 	sync_content()
 	return courses.has(id)

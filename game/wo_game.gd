@@ -958,6 +958,7 @@ func _on_round_ended(number: int, winner: int, _outcome: int) -> void:
 
 
 ## The next course, built, and everybody on its start pad.
+# hot-script: runs when a map is laid out, not per tick
 func _lay_out_course() -> void:
 	if catalogue == null:
 		return

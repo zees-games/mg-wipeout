@@ -95,11 +95,13 @@ var physics: GSPhysicsLayout = null
 
 
 ## True while the start menu's choice waits to be laid out and can be.
+# hot-script: runs when a map is laid out, not per tick
 func _start_map_ready() -> bool:
 	return start_map_id != &"" and catalogue != null and catalogue.holds(start_map_id)
 
 
 ## What the start menu asked for becomes the next course as soon as this session has it; a vote since then outranks it.
+# hot-script: runs when a map is laid out, not per tick
 func _take_start_map() -> void:
 	if next_course_id == &"" and _start_map_ready():
 		next_course_id = start_map_id
@@ -109,12 +111,14 @@ func _take_start_map() -> void:
 
 ## The course this session was asked to open on (the start menu, a "Play map" link), or empty. By path:
 ## a GameSpice Game without the reader asks for none.
+# hot-script: read when a session opens, never per tick
 static func asked_start_map() -> StringName:
 	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
 	return load(path).start_map() if ResourceLoader.exists(path) else &""
 
 
 ## The options the player changed in the start menu (a set of cvar names): a map's own value gives way to these.
+# hot-script: read when a session opens, never per tick
 static func asked_changes() -> Dictionary[String, bool]:
 	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
 	var out: Dictionary[String, bool]
