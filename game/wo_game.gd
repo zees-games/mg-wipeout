@@ -115,6 +115,12 @@ signal prop_shattered(at: Vector3, material: int)
 var _roster_walk: RefCounted = null
 var catalogue: WoCatalogue = null
 
+## The course the start menu asked for, kept until it can be laid out (its pack may still be arriving).
+var start_map_id: StringName = asked_start_map()
+
+## What the start menu's player set by hand, over what a map asks for.
+var start_changes: Dictionary = asked_changes()
+
 ## The course the next round plays, set by the players' vote ([code]game/wo_vote.gd[/code]) or
 ## an operator, and used once. Empty lets the rotation choose.
 var next_course_id: StringName = &""
@@ -891,7 +897,7 @@ func start() -> void:
 	# longer plays it (delivered courses arrive after the world opened on the built-in practice one).
 	var id := StringName(str(course_doc.get("id", "")))
 
-	if not course_doc.is_empty() and catalogue != null \
+	if not _start_map_ready() and not course_doc.is_empty() and catalogue != null \
 			and catalogue.playable_courses(config.course_ids).has(id):
 		var _rebuilt := build_stage(course_doc)
 		_place_on_start()
@@ -963,12 +969,24 @@ func _on_round_ended(number: int, winner: int, _outcome: int) -> void:
 	GSLog.info(CHANNEL, "round over", {"number": number, "winner": _winner_name})
 
 
+## True while the start menu's choice waits to be laid out and can be.
+func _start_map_ready() -> bool:
+	return start_map_id != &"" and catalogue != null and catalogue.playable_courses(config.course_ids).has(start_map_id)
+
+
 ## The next course, built, and everybody on its start pad.
 func _lay_out_course() -> void:
 	if catalogue == null:
 		return
 
 	var doc: Dictionary = {}
+
+	# What the start menu asked for, as soon as this session has it; a vote since then outranks it.
+	if next_course_id == &"" and _start_map_ready():
+		next_course_id = start_map_id
+
+	if next_course_id != &"":
+		start_map_id = &""
 
 	# What the players voted for, once, if it is still a course this server plays (a
 	# wo_reload between the vote and the round can take it away). The rotation otherwise.
@@ -1351,12 +1369,12 @@ func _advance_phase(delta: float) -> void:
 ## The course's own clock: the document's, under the server's ceiling.
 ## [method course_limit] for a document not yet built, for drawing its weather.
 func course_limit_for(doc: Dictionary) -> float:
-	var asked := float(doc.get("course_seconds", 0.0))
+	var asked := float(doc.get("course_seconds", 0.0)) if not start_changes.has("wo_course_seconds") else 0.0
 	return minf(asked, config.course_seconds) if asked > 0.0 else config.course_seconds
 
 
 func course_limit() -> float:
-	var asked := float(course_doc.get("course_seconds", 0.0))
+	var asked := float(course_doc.get("course_seconds", 0.0)) if not start_changes.has("wo_course_seconds") else 0.0
 	return minf(asked, config.course_seconds) if asked > 0.0 else config.course_seconds
 
 
@@ -2472,3 +2490,16 @@ func _note_hits(shooter: WoPlayer, shot: GSShot) -> void:
 		if progress != null and players.has(victim):
 			progress.report_hit(shooter.player_id, victim, damage)
 		hit_landed.emit(shooter.player_id, damage.point, damage.lethal, damage.hit_group == GSHitGroup.HEAD)
+
+
+## The course this session was asked to open on (the start menu, a "Play map" link), or empty. By path:
+## a GameSpice Game without the reader asks for none.
+static func asked_start_map() -> StringName:
+	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
+	return load(path).start_map() if ResourceLoader.exists(path) else &""
+
+
+## The options the player changed in the start menu (a set of cvar names): a map's own value gives way to these.
+static func asked_changes() -> Dictionary:
+	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
+	return load(path).changed() if ResourceLoader.exists(path) else {}
