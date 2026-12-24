@@ -886,7 +886,7 @@ func start() -> void:
 	var id := StringName(str(course_doc.get("id", "")))
 
 	if not _start_map_ready() and not course_doc.is_empty() and catalogue != null \
-			and catalogue.playable_courses(config.course_ids).has(id):
+			and (id == asked_start_map() or catalogue.playable_courses(config.course_ids).has(id)):
 		var _rebuilt := build_stage(course_doc)
 		_place_on_start()
 	else:
