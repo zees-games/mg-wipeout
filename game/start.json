@@ -9,16 +9,30 @@
 	"maps": [
 		{"id": "wo_practice", "name": "Practice Run", "detail": "Three things to cross before the real courses: a gap, an arm and a ride."}
 	],
+	"modes": [
+		{"id": "race", "name": "Course race", "detail": "Race across the courses. Whoever makes it over fights it out in a final arena."}
+	],
 	"options": [
 		{"key": "bot_difficulty", "label": "Bot difficulty", "type": "choice", "default": "medium", "choices": [{"value": "easy", "label": "Easy"}, {"value": "medium", "label": "Medium"}, {"value": "hard", "label": "Hard"}, {"value": "nightmare", "label": "Nightmare"}]},
 		{"key": "wo_courses_per_round", "label": "Courses per round", "type": "int", "default": 3, "min": 1, "max": 12, "step": 1},
 		{"key": "wo_course_seconds", "label": "Time per course (seconds)", "type": "int", "default": 360, "min": 10, "max": 1200, "step": 5},
+		{"key": "wo_finale_seconds", "label": "Final fight length (seconds)", "type": "int", "default": 100, "min": 10, "max": 900, "step": 5},
+		{"key": "wo_shuffle_courses", "label": "Shuffle the courses", "type": "bool", "default": true},
 		{"key": "wo_warmup_seconds", "label": "Warmup (seconds)", "type": "int", "default": 10, "min": 0, "max": 300, "step": 1},
+		{"key": "wo_intermission_seconds", "label": "Break between rounds (seconds)", "type": "int", "default": 8, "min": 0, "max": 60, "step": 1},
 		{"key": "wo_team_count", "label": "Teams", "type": "choice", "default": 0, "choices": [{"value": 0, "label": "Everyone alone"}, {"value": 2, "label": "2 teams"}, {"value": 3, "label": "3 teams"}, {"value": 4, "label": "4 teams"}, {"value": 5, "label": "5 teams"}, {"value": 6, "label": "6 teams"}]},
 		{"key": "wo_allow_team_choice", "label": "Players choose their team", "type": "bool", "default": true},
+		{"key": "wo_autobalance", "label": "Balance the teams", "type": "bool", "default": true},
 		{"key": "wo_health_enabled", "label": "Health", "type": "bool", "default": true},
+		{"key": "wo_player_health", "label": "Player health", "type": "int", "default": 100, "min": 1, "max": 400, "step": 1},
+		{"key": "wo_instant_death", "label": "One life a round", "type": "bool", "default": false},
 		{"key": "wo_friendly_fire", "label": "Friendly fire", "type": "bool", "default": false},
+		{"key": "wo_course_deaths_eliminate", "label": "Dying on a course puts you out", "type": "bool", "default": true},
+		{"key": "wo_progress_decides", "label": "Furthest player wins when nobody finishes", "type": "bool", "default": true},
 		{"key": "wo_wind_chance", "label": "Chance of wind", "type": "float", "default": 0.5, "min": 0, "max": 1, "step": 0.05},
-		{"key": "wo_bot_mistakes", "label": "Bot mistakes", "type": "float", "default": 1.0, "min": 0, "max": 4, "step": 0.05}
+		{"key": "wo_storm_chance", "label": "Chance of a storm", "type": "float", "default": 0.25, "min": 0, "max": 1, "step": 0.05},
+		{"key": "wo_bot_mistakes", "label": "Bot mistakes", "type": "float", "default": 1.0, "min": 0, "max": 4, "step": 0.05},
+		{"key": "wo_killcam_seconds", "label": "Kill camera (seconds)", "type": "float", "default": 7.0, "min": 0, "max": 30, "step": 0.5, "only": "solo"},
+		{"key": "mp_killcam_time", "label": "Kill camera (seconds)", "type": "float", "default": 7.0, "min": 0, "max": 30, "step": 0.5, "only": "host"}
 	]
 }
