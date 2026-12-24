@@ -3,7 +3,6 @@ extends "wo_game_io.gd"
 const WoBreakFx := preload("wo_break_fx.gd")
 const WoWeaponLayer := preload("wo_weapon_layer.gd")
 const WoAmbience := preload("wo_ambience.gd")
-const WoCatalogue := preload("wo_catalogue.gd")
 const WoContent := preload("wo_content.gd")
 const WoCourseDoc := preload("wo_course_doc.gd")
 const WoCourseCfg := preload("wo_course_cfg.gd")
@@ -113,17 +112,6 @@ signal prop_shattered(at: Vector3, material: int)
 
 ## gs-player-controller's roster walk, lent to every player while `native_walk` is on.
 var _roster_walk: RefCounted = null
-var catalogue: WoCatalogue = null
-
-## The course the start menu asked for, kept until it can be laid out (its pack may still be arriving).
-var start_map_id: StringName = asked_start_map()
-
-## What the start menu's player set by hand, over what a map asks for.
-var start_changes: Dictionary = asked_changes()
-
-## The course the next round plays, set by the players' vote ([code]game/wo_vote.gd[/code]) or
-## an operator, and used once. Empty lets the rotation choose.
-var next_course_id: StringName = &""
 var prop_damage: GSPropDamage = null
 
 var match_node: GSMatch = null
@@ -969,11 +957,6 @@ func _on_round_ended(number: int, winner: int, _outcome: int) -> void:
 	GSLog.info(CHANNEL, "round over", {"number": number, "winner": _winner_name})
 
 
-## True while the start menu's choice waits to be laid out and can be.
-func _start_map_ready() -> bool:
-	return start_map_id != &"" and catalogue != null and catalogue.playable_courses(config.course_ids).has(start_map_id)
-
-
 ## The next course, built, and everybody on its start pad.
 func _lay_out_course() -> void:
 	if catalogue == null:
@@ -981,16 +964,11 @@ func _lay_out_course() -> void:
 
 	var doc: Dictionary = {}
 
-	# What the start menu asked for, as soon as this session has it; a vote since then outranks it.
-	if next_course_id == &"" and _start_map_ready():
-		next_course_id = start_map_id
-
-	if next_course_id != &"":
-		start_map_id = &""
+	_take_start_map()
 
 	# What the players voted for, once, if it is still a course this server plays (a
 	# wo_reload between the vote and the round can take it away). The rotation otherwise.
-	if next_course_id != &"" and catalogue.playable_courses(config.course_ids).has(next_course_id):
+	if next_course_id != &"" and catalogue.holds(next_course_id):
 		doc = catalogue.courses[next_course_id]
 
 	next_course_id = &""
@@ -2490,16 +2468,3 @@ func _note_hits(shooter: WoPlayer, shot: GSShot) -> void:
 		if progress != null and players.has(victim):
 			progress.report_hit(shooter.player_id, victim, damage)
 		hit_landed.emit(shooter.player_id, damage.point, damage.lethal, damage.hit_group == GSHitGroup.HEAD)
-
-
-## The course this session was asked to open on (the start menu, a "Play map" link), or empty. By path:
-## a GameSpice Game without the reader asks for none.
-static func asked_start_map() -> StringName:
-	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
-	return load(path).start_map() if ResourceLoader.exists(path) else &""
-
-
-## The options the player changed in the start menu (a set of cvar names): a map's own value gives way to these.
-static func asked_changes() -> Dictionary:
-	var path := "res://addons/gs_game/runtime/gs_game_start_options.gd"
-	return load(path).changed() if ResourceLoader.exists(path) else {}

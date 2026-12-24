@@ -271,6 +271,13 @@ func label_of(id: StringName) -> String:
 	return "%s [%s]" % [name, pack] if pack != "" else name
 
 
+## True when this session has [param id], the built-in practice one included: [method playable_courses] leaves that out once there
+## are others, but a player who asked to start on it gets it.
+func holds(id: StringName) -> bool:
+	sync_content()
+	return courses.has(id)
+
+
 ## The ids a server may draw from, after [param allowed] (empty is all). The built-in
 ## practice course drops out once there is anything else, because a server with ten real
 ## courses should not spend one round in eleven on the tutorial.
