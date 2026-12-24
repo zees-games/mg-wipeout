@@ -113,9 +113,6 @@ static func ids() -> Array[StringName]:
 static func sound_catalogue() -> GSAudioCatalogue:
 	var c := GSAudioCatalogue.new()
 
-	# Footsteps and ambience beds, the family's stock.
-	GSAudioStock.add_to(c)
-
 	c.add(_placed(SPLASH, 80.0, 10.0, 4, 60, 0.85, 1.15))
 	var knock := _placed(KNOCK, 60.0, 8.0, 4, 65, 0.85, 1.1)
 	knock.cooldown_ms = 120
@@ -200,6 +197,10 @@ static func sound_catalogue() -> GSAudioCatalogue:
 	# The stage's toys: gs-props' stock toy sounds (Kenney, CC0), shipped in the addon. A
 	# ball's bounce is not about you from further than a start pen away.
 	var _toys := GSGameAudio.add_rows(c, GSPropBodySounds.rows(), 0.0, 6.0, 3, 30)
+
+	# Footsteps, water and ambience beds, the family's stock. Last: it skips an id already here,
+	# so a sound gs-audio adds later never clashes with one of ours.
+	GSAudioStock.add_to(c)
 
 	return c
 

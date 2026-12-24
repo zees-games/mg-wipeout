@@ -6,7 +6,7 @@ extends "headless_run_falls.gd"
 
 const SECTIONS := 45
 
-const CHECKS := 267
+const CHECKS := 268
 
 
 func _ready() -> void:
@@ -1321,7 +1321,7 @@ func _test_the_machinery_is_heard() -> void:
 	_check(jumped == 0, "and a jump in time plays nothing", "%d" % jumped)
 
 	# The shipped .ogg files win over the synthesised bank, so only an id without one is a stand-in.
-	var standins := WoAudio.standin_ids(WoAudio.sound_catalogue())
+	var standins := WoAudio.standin_ids(_valid_sounds())
 	_check(not standins.has("air_horn") and not standins.has("crowd_cheer"),
 		"ids with a packed file are not reported as stand-ins", str(standins))
 

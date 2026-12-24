@@ -190,3 +190,11 @@ func _bolt_view(game: Variant, start: Vector3, pooled: bool) -> void:
 		_check(view.columns_built() == 0 and view.get_child_count() == children and not is_instance_valid(first),
 			"not pooled: each strike's nodes are freed (%d children)" % view.get_child_count())
 	view.queue_free()
+
+
+## The game's sound catalogue, checked: an id in it twice (one of ours and gs-audio's stock) leaves the client silent.
+func _valid_sounds() -> GSAudioCatalogue:
+	var sounds := WoAudio.sound_catalogue()
+	var valid := sounds.validate()
+	_check(valid.ok, "the sound catalogue is valid, no id twice", "" if valid.ok else str(valid.error))
+	return sounds
