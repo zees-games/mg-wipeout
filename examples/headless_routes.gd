@@ -168,7 +168,7 @@ func _course(doc: Dictionary, id: StringName, plan: Dictionary) -> String:
 
 
 ## A hurt volume whose outputs apply a score (waytobar's glass slab) is the course's end, not a hazard on the way to it.
-func _scores(v: DotMapVolume) -> bool:
+func _scores(v: GSMapVolume) -> bool:
 	for o: Variant in v.record.get("outputs", []):
 		if o is Dictionary and str((o as Dictionary).get("input", "")) == "ApplyScore":
 			return true
