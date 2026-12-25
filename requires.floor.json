@@ -1,7 +1,6 @@
 {
   "format": 1,
   "addons": {
-    "gs_game": 100,
     "gs_mobile": 1,
     "gs_net": 30,
     "gs_player_controller": 61,
