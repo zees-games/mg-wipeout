@@ -1,0 +1,27 @@
+{
+	"default": "alpha",
+	"maps": {
+		"wo_big_balls": "alpha",
+		"wo_dans_course": "alpha",
+		"wo_dc_course": "alpha",
+		"wo_first_splash": "alpha",
+		"wo_grand_tour": "alpha",
+		"wo_hammer_gauntlet": "alpha",
+		"wo_labo_course": "alpha",
+		"wo_lego_course": "alpha",
+		"wo_lily_pond": "alpha",
+		"wo_log_roll": "alpha",
+		"wo_oaks_course": "alpha",
+		"wo_office_course": "alpha",
+		"wo_pauls_course": "alpha",
+		"wo_practice": "beta",
+		"wo_punch_alley": "alpha",
+		"wo_scary_course": "alpha",
+		"wo_spin_cycle": "alpha",
+		"wo_sweet_course": "alpha",
+		"wo_the_sweeper": "alpha",
+		"wo_trapdoor_run": "alpha",
+		"wo_uphill_belt": "alpha",
+		"wo_waytobar_course": "alpha"
+	}
+}
