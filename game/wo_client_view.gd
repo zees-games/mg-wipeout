@@ -457,12 +457,31 @@ func _build_chat() -> void:
 
 ## Walking off and on: typing, or the settings screen up. Both samplers, because offline the
 ## player samples for themselves and connected the client does.
+# hot-script: runs when a menu takes or gives back the input, never per tick
 func _suspend_input(suspended: bool) -> void:
+	if suspended:
+		_release_held()
+
 	if _sampler != null:
 		_sampler.suspended = suspended
 
 	if player != null and player.sampler != null:
 		player.sampler.suspended = suspended
+
+
+# hot-script: runs once when a menu or focus change takes the input, never per tick
+## A menu, chat or another window eats the button's release, so what is held is let go here or it stays down (fire behind the menu).
+func _release_held() -> void:
+	_firing = false
+	_alt = false
+	_reloading = false
+	_grab = false
+
+
+# hot-script: runs once when a menu or focus change takes the input, never per tick
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_release_held()
 
 
 ## Whether the pointer is the game's: captured. A menu frees it and the platform takes it back.

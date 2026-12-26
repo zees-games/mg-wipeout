@@ -226,6 +226,20 @@ func _test_offline_trigger() -> void:
 	me.simulate(game.current_tick() + 1, 1.0 / float(TICK_RATE))
 	var pressed := game.weapon_command_for(me).is_pressed(GSWeaponCommand.BUTTON_ATTACK)
 	_check(me.sampler != null and pressed, "the world's weapon command has the trigger the client holds")
+
+	# A menu or another window eats the release: nothing held may stay down.
+	var let_go := true
+	for way in 2:
+		for flag: StringName in [&"_firing", &"_alt", &"_reloading", &"_grab"]:
+			client.set(flag, true)
+		if way == 0:
+			client.call(&"_suspend_input", true)
+			client.call(&"_suspend_input", false)
+		else:
+			client.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		for flag: StringName in [&"_firing", &"_alt", &"_reloading", &"_grab"]:
+			let_go = let_go and not bool(client.get(flag))
+	_check(let_go, "a held fire, alt, reload and grab are let go when a menu or another window takes the input")
 	client.free()
 	_finished()
 
