@@ -10,7 +10,11 @@ const TEAM := "1"
 static func make_model(game: Node) -> GSGameMapEditSpawns:
 	var id_fn := func() -> String: return String(game.stage.id()) if game.stage != null else ""
 	var base_fn := func(_map_id: String) -> Array: return make_points(game.stage) if game.stage != null else []
-	return GSGameMapEditSpawns.make(GAME_ID, id_fn, base_fn)
+	var model := GSGameMapEditSpawns.make(GAME_ID, id_fn, base_fn)
+	model.applied_fn = func(_map_id: String) -> void:
+		if game.stage != null:
+			game.stage.spawn_list_until = -1
+	return model
 
 
 ## [param game]'s model, made on the first ask and kept across courses.
@@ -39,7 +43,7 @@ static func make_spot(course: Node, seat: int, own: Array[Variant]) -> Array[Var
 	var model: GSGameMapEditSpawns = game.get("spawn_model") if game != null else null
 	if model == null or course.doc.is_empty():
 		return own
-	var list: Variant = model.spawn_list(TEAM, String(course.id()))
+	var list: Array[Dictionary] = _list(model, course)
 	if list.is_empty():
 		return own
 	if not course.io_spawns().is_empty():
@@ -52,6 +56,18 @@ static func make_spot(course: Node, seat: int, own: Array[Variant]) -> Array[Var
 	var to_yaw := float(list[0].get("yaw", yaw))
 	var local := Basis(Vector3.UP, yaw).inverse() * ((own[0] as Vector3) - ((start as Dictionary)["at"] as Vector3))
 	return [Basis(Vector3.UP, to_yaw) * local + (list[0]["pos"] as Vector3), float(own[1]) - yaw + to_yaw]
+
+
+## The edited list, re-read at most once a second: [method GSGameMapEditSpawns.spawn_list] looks on disk for saved edits, and F9 clears it at once ([method make_model]).
+# hot-script: a once-a-second cache in front of gs-game's editor model, which is GDScript.
+static func _list(model: GSGameMapEditSpawns, course: Node) -> Array[Dictionary]:
+	var id := String(course.id())
+	var now := Engine.get_physics_frames()
+	if id != course.spawn_list_id or now >= course.spawn_list_until:
+		course.spawn_list = model.spawn_list(TEAM, id)
+		course.spawn_list_id = id
+		course.spawn_list_until = now + Engine.physics_ticks_per_second
+	return course.spawn_list
 
 
 ## Registers the model's profile set on [param wb] before it starts, adds [param wb] to [param host], and attaches F9 once its api exists (with_editor).

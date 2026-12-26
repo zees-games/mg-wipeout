@@ -37,6 +37,13 @@ var physics: GSPhysicsLayout = null
 
 ## The normalised document this was built from. See [WoCourseDoc].
 var doc: Dictionary = {}
+## Start points found once: a fall to the start asked for them again, about 2.5 ms each, and two dozen bots fall in one tick.
+var _io_spawns: Array[Variant] = []
+var _io_spawns_key := Vector2i.ZERO
+## [WoSpawnEdit]'s edited start list, the course it was read for and the physics frame it goes stale at.
+var spawn_list: Array[Dictionary] = []
+var spawn_list_id := ""
+var spawn_list_until := -1
 
 ## Whether the start gate stands. [WoGame] closes it for the countdown.
 var gate_closed: bool = false:
@@ -125,6 +132,8 @@ func build(p_doc: Dictionary) -> GSResult:
 
 
 func clear(keep_toys: bool = false) -> void:
+	_io_spawns_key = Vector2i.ZERO
+	spawn_list_until = -1
 	for child in get_children():
 		if child != toys or not keep_toys:
 			remove_child(child)
@@ -1287,9 +1296,15 @@ func start_spot(seat: int, of: int) -> Array[Variant]:
 
 ## The map's own start points (`info_player_*`) when an io world is here, the team's first when
 ## it has them: gs-map's spawn_points, in metres.
+# hot-script: reads the map once per io world, then hands back the kept list.
 func io_spawns() -> Array:
 	if io == null or io.world == null:
 		return []
+
+	var key := Vector2i(io.world.get_instance_id(), io.world.io.entities.size())
+
+	if key == _io_spawns_key:
+		return _io_spawns
 
 	var all := io.world.spawn_points()
 	var out: Array = []
@@ -1298,7 +1313,9 @@ func io_spawns() -> Array:
 		if str(spawn["classname"]) == "info_player_terrorist":
 			out.append(spawn)
 
-	return out if not out.is_empty() else all
+	_io_spawns = out if not out.is_empty() else all
+	_io_spawns_key = key
+	return _io_spawns
 
 
 ## A source yaw (degrees, counter-clockwise from +X) as this game's heading (0 faces -Z, to the left).
