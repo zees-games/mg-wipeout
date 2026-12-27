@@ -396,7 +396,7 @@ func _on_config_field(key: String, _value: Variant, _source: String) -> void:
 
 
 ## gs-workbench over the config and the block rules: the F9 panel off a dedicated server, the HTTP page only with `workbench.enabled` in cfg/server.yml. Admission by gs-auth ticket is [GSGameWorkbench]'s own (`admin_uids` / `admin_groups`), beside the server's admins.
-# hot-script: launch time only, builds the workbench
+# hot-script: menu builds the admin workbench panel, once at launch
 func _start_workbench(world: WoGame) -> void:
 	workbench = GSGameWorkbench.new()
 	workbench.name = "Workbench"
