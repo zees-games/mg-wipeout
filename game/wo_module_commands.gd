@@ -1,6 +1,7 @@
 extends GSGameModule
 
 const WoServices := preload("wo_services.gd")
+const WoSimHost := preload("wo_sim_host.gd")
 const WoWorld := preload("wo_world.gd")
 const WoGame := preload("wo_game.gd")
 const WoVote := preload("wo_vote.gd")

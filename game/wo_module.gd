@@ -1,6 +1,5 @@
 extends "wo_module_commands.gd"
 
-const WoSimHost := preload("wo_sim_host.gd")
 const WoNetBridge := preload("net/wo_net_bridge.gd")
 const WoPlayer := preload("wo_player.gd")
 const WoAvatars := preload("wo_avatars.gd")
@@ -66,7 +65,6 @@ var _course_cfg: WoCourseCfg = null
 
 ## The drawn ballot's notice topic. The client shell draws one menu per topic.
 const COURSE_BALLOT_TOPIC := &"map_ballot"
-
 
 func _module_name() -> String:
 	return "wipeout"
@@ -398,11 +396,11 @@ func _on_config_field(key: String, _value: Variant, _source: String) -> void:
 
 
 ## gs-workbench over the config and the block rules: the F9 panel off a dedicated server, the HTTP page only with `workbench.enabled` in cfg/server.yml. Admission by gs-auth ticket is [GSGameWorkbench]'s own (`admin_uids` / `admin_groups`), beside the server's admins.
+# hot-script: launch time only, builds the workbench
 func _start_workbench(world: WoGame) -> void:
 	workbench = GSGameWorkbench.new()
 	workbench.name = "Workbench"
-	if WoSimHost.is_server_child():
-		WoSimHost.configure_child_workbench(workbench)
+	WoSimHost.configure_child_workbench(workbench)
 	workbench.dedicated = DisplayServer.get_name() == "headless"
 	workbench.listen_host_fn = func() -> bool: return DisplayServer.get_name() != "headless"
 	var admin_permit := Callable()

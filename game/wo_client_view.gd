@@ -1,6 +1,7 @@
 extends Node
 ## The client's state, its weapons drawn and picked up, and the HUD, board and chat it builds.
 
+const WoSimHost := preload("wo_sim_host.gd")
 const WoAnnouncer := preload("wo_announcer.gd")
 const WoBreakFx := preload("wo_break_fx.gd")
 const WoAudio := preload("wo_audio.gd")
@@ -25,6 +26,8 @@ const WoTouch := preload("wo_touch.gd")
 
 const CHANNEL := "wo.client"
 
+## The second process the solo server ticks in; null when playing in process or on somebody's server.
+var _sim_host: WoSimHost = null
 var game: WoGame = null
 
 var player: WoPlayer = null

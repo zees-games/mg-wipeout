@@ -1,7 +1,6 @@
 extends "wo_client_hear.gd"
 
 const WoWorld := preload("wo_world.gd")
-const WoSimHost := preload("wo_sim_host.gd")
 
 ## One local player, a camera and a HUD over an [WoGame], offline or against a server.
 ## One client for both: offline is the same world with `authoritative` true; the difference is [WoNetBridge]. A
@@ -26,13 +25,9 @@ const CHASE_UP := 2.1
 @export var third_person: bool = false
 
 
-## The second process the solo server ticks in; null when playing in process or on somebody's server.
-var _sim_host: WoSimHost = null
-
-
 func _ready() -> void:
 	var host := WoSimHost.new()
-	if await host.run_client(self, host.server_args(_wanted_bots(), config_file)):
+	if await host.run_client(self, host.server_args(GSGameSimHost.wanted_bots(offline_bots), config_file)):
 		return
 	_sim_host = host if host.up else null
 	# First, before anything can be drawn: the course arrives after this node is in the tree.
@@ -98,15 +93,6 @@ func _ready() -> void:
 			_start_remote_workbench()
 
 
-## [member offline_bots], or `-- --bots N`.
-func _wanted_bots() -> int:
-	var args := OS.get_cmdline_user_args()
-	var at := args.find("--bots")
-	if at >= 0 and at + 1 < args.size() and args[at + 1].is_valid_int():
-		return maxi(args[at + 1].to_int(), 0)
-	return offline_bots
-
-
 ## The simulation this client draws: authoritative offline, a replica when connected.
 func _build_game(config: WoConfig, binder: GSGameConfigBinder) -> void:
 	game = WoGame.new()
@@ -163,15 +149,13 @@ func _ragdoll_sound(id: StringName, at: Vector3, volume: float) -> void:
 func _exit_tree() -> void:
 	# A static outlives the game: the next one the shell loads must not look for its art here.
 	ZeeModelCache.set_asset_root("res://")
-	if _sim_host != null and is_instance_valid(_sim_host):
-		_sim_host.stop()
 
 
 func _start_offline() -> void:
 	# Stand-ins to race, named as a server names them. Solo by default, so each is a side of
 	# their own; with teams they are dealt round the sides the local player is not on first.
 	var taken: Array = ["You"]
-	var count := _wanted_bots()
+	var count := GSGameSimHost.wanted_bots(offline_bots)
 	for i in range(count):
 		var side := 0
 
