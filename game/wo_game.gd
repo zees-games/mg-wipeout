@@ -1807,17 +1807,15 @@ func _advance_weapons() -> void:
 	_arm_for_io_course()
 	weapon_layer.tick()
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
+	if _hands == null:
+		return
 
-		if player.weapons == null or not player.is_alive() or player.watching:
-			continue
+	var everybody: Array = players.values()  # perf-lint: allow untyped_array Dictionary.values()
+	var seats: PackedInt32Array = _hands.call(&"triggers", everybody)  # perf-lint: allow dynamic_call the library is optional
 
-		# Carrying something is both hands: the trigger throws it, and the gun stays down.
-		if player.grab != null and player.grab.is_carrying():
-			continue
-
-		var outcome := player.weapons.simulate_tick(weapon_command_for(player), _tick)
+	for seat in seats:
+		var player: WoPlayer = everybody[seat]
+		var outcome := player.weapons.simulate_tick(player.weapon_command, _tick)
 
 		for shot in outcome.shots:
 			shot.attacker = player.entity_id
@@ -1834,74 +1832,44 @@ func _advance_weapons() -> void:
 			_note_hits(player, resolved)
 
 
-## A player's movement command as a weapon command: fire, alt-fire and reload are the
-## movement command's three spare buttons; the slot is this game's own input message.
-func weapon_command_for(player: WoPlayer) -> GSWeaponCommand:
-	var command := GSWeaponCommand.new()
-	var pending := player.controller.current_command
-
-	if pending == null:
-		return command
-
-	command.set_button(GSWeaponCommand.BUTTON_ATTACK, pending.is_pressed(GSFpsCommand.BUTTON_USER_0))
-	command.set_button(GSWeaponCommand.BUTTON_ALT, pending.is_pressed(GSFpsCommand.BUTTON_USER_1))
-	command.set_button(GSWeaponCommand.BUTTON_RELOAD, pending.is_pressed(GSFpsCommand.BUTTON_USER_2))
-	command.yaw = pending.yaw
-	command.pitch = pending.pitch
-	command.slot = player.wanted_slot
-	return command
-
-
-## Each player's hand: pick up what they look at, carry it, throw it on the trigger.
-## gs-props' gravity gun, server only: a prop is not predicted (two solvers diverge), so neither is carrying. The
-## grab is an edge (see [WoNetCommand]) so holding is one pick-up.
 func _advance_grabs(delta: float) -> void:
 	if phase != Phase.FINALE and phase != Phase.HANDOVER:
 		return
 
+	if _hands == null:
+		return
+
+	var everybody: Array = players.values()  # perf-lint: allow untyped_array Dictionary.values()
+	var asked: PackedInt32Array = _hands.call(&"grabs", everybody, phase == Phase.FINALE, delta)  # perf-lint: allow dynamic_call the library is optional
+
+	for i in range(0, asked.size(), 2):
+		_use_hand(everybody[asked[i]] as WoPlayer, asked[i + 1])
+
+
+## One rare thing [param player]'s hands do: see [enum Hand].
+func _use_hand(player: WoPlayer, what: int) -> void:
 	var space := get_world_3d().direct_space_state if get_world_3d() != null else null
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-
-		if player.watching or not player.is_alive():
-			continue
-
-		if player.grab == null:
+	match what:
+		Hand.EMPTY:
 			player.grab = GSGravGun.new()
 			player.grab.spawner = props
 			player.grab.wielder = player.player_id
 			player.grab.reach = GRAB_REACH
 			player.grab.carry_distance = 2.2
 			player.grab.punt_impulse = config.throw_impulse
-
-		var pressed := player.wants_grab and not bool(player.get_meta(&"grab_held", false))
-		player.set_meta(&"grab_held", player.wants_grab)
-
-		var eyes := player.eye_position()
-		var aim := player.aim_direction()
-
-		if pressed:
-			if player.grab.is_carrying():
-				var _put := player.grab.drop()
-			elif space != null:
-				var _took := player.grab.pull(space, eyes, aim)
-
-		if not player.grab.is_carrying():
-			continue
-
-		player.grab.carry(eyes, aim, delta)
-
-		var pending := player.controller.current_command
-
-		if pending != null and pending.is_pressed(GSFpsCommand.BUTTON_USER_0) and phase == Phase.FINALE:
-			var thrown := player.grab.punt(space, eyes, aim)
+		Hand.DROP, Hand.LOST:
+			var _put := player.grab.drop()
+		Hand.PULL:
+			if space != null:
+				var _took := player.grab.pull(space, player.eye_position(), player.aim_direction())
+		Hand.THROW:
+			var thrown := player.grab.punt(space, player.eye_position(), player.aim_direction())
 
 			if thrown != null:
 				_thrown[thrown.instance_id] = {"by": player.player_id, "until": _tick + int(config.thrown_seconds * tick_rate)}
 
 
-## A thrown prop that meets somebody hurts them, by its momentum, and knocks them back.
 func _watch_thrown() -> void:
 	if _thrown.is_empty() or combat == null or _watch == null:
 		return

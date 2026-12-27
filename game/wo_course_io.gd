@@ -22,6 +22,9 @@ var base: int = NO_BASE
 
 ## Collider instance id to the mover entity whose model carries it.
 var _movers: Dictionary = {}
+
+## Writes the movers' bodies (`GSSimWipeoutHands`); null without gs-sim.
+var _hands: Object = ClassDB.instantiate(&"GSSimWipeoutHands") if GSSim.has(&"wipeout_hands") else null
 ## Touch doors, teleports and kill volumes read from the map ([GSBotLinks]); built on first use.
 var _links: GSBotLinks = null
 ## Set while a stand-in plays: it opens touch doors the way a body walking in would (gs-map does it); a person is not helped.
@@ -87,6 +90,9 @@ func index_movers() -> void:
 
 			for body: Node in node.find_children("*", "CollisionObject3D", true, false):
 				_movers[body.get_instance_id()] = e
+
+	if _hands != null:
+		_hands.call(&"set_machinery", PackedInt64Array(_movers.keys()))  # perf-lint: allow dynamic_call the library is optional
 
 
 ## Server: the logic's clock starts now, at game tick [param tick].
@@ -177,12 +183,8 @@ func remove_peer(peer: Variant) -> void:
 ## Every mover's body into the physics server now: a node's transform reaches it a frame late,
 ## and a replayed tick would be swept against where the machinery was a frame ago.
 func _mirror() -> void:
-	for id: int in _movers:
-		var body := instance_from_id(id) as CollisionObject3D
-
-		if body != null and body.is_inside_tree():
-			PhysicsServer3D.body_set_state(body.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM,
-				body.global_transform)
+	if _hands != null and not _movers.is_empty():
+		_hands.call(&"mirror")  # perf-lint: allow dynamic_call the library is optional
 
 
 func describe() -> Dictionary:

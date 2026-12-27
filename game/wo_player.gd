@@ -100,6 +100,13 @@ var out_for_round: bool = false
 ## Which weapon slot they have asked for, from this game's own input message.
 var wanted_slot: int = 0
 
+## This tick's gun buttons and the last tick's, written by gs-sim: a gun compares the two, so they take turns.
+var weapon_command := GSWeaponCommand.new()
+var weapon_command_last := GSWeaponCommand.new()
+
+## Whether the grab key was down last tick in the final death.
+var grab_held: bool = false
+
 ## Whether they are asking to pick up (or put down) a prop, from the same message.
 var wants_grab: bool = false
 

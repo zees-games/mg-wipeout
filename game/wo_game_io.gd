@@ -31,11 +31,11 @@ var _io_bodies: Array = []
 ## respawn in the same place, forever.
 var _hurt_grace: Dictionary = {}
 ## player id -> the [method io_body] a tick's step reuses. The volumes keep the bodies in them, never writing one.
-var _io_kept: Dictionary[StringName, Dictionary] = {}
+var _io_kept: Dictionary = {}
 ## Whether a developer's own [method io_body] is asked every tick: 1 or 0, -1 before the first look.
 var _io_body_own := -1
 ## Where each protected body stood when its volumes were last tested: one that has not moved is in the same ones.
-var _hurt_grace_at: Dictionary[StringName, Vector3] = {}
+var _hurt_grace_at: Dictionary = {}
 
 
 ## Whether [param player_id] may be damaged, eliminated or counted as across now: false while
@@ -52,52 +52,32 @@ func _step_io() -> void:
 
 	_io_bodies.clear()
 
+	if _hands == null:
+		return
 	if _io_body_own < 0:
 		_io_body_own = int(WoNative.overridden(self, "wo_game_io.gd", IO_BODY_HOOKS, "io bodies"))
 	if _io_kept.size() > players.size():
 		_io_kept.clear()
 
 	if phase == Phase.COURSE:
-		for id: StringName in players:
-			var player: WoPlayer = players[id]
-
-			if player.is_alive() and not player.watching and not player.finished:
-				if _io_body_own == 1:
+		if _io_body_own == 1:
+			for player: WoPlayer in players.values():
+				if player.is_alive() and not player.watching and not player.finished:
 					_io_bodies.append(io_body(player))
-				else:
-					_add_kept_body(id, player)
+		else:
+			_hands.call(&"bodies", players.values(), _io_kept, _io_bodies)  # perf-lint: allow dynamic_call the library is optional
 
-	_release_hurt_grace()
+	if not _hurt_grace.is_empty():
+		_hands.call(&"release", players, _hurt_grace, _hurt_grace_at)  # perf-lint: allow dynamic_call the library is optional
+
 	stage.io.step(_tick, _io_bodies)
-
-
-## Adds [method io_body] of [param player] to this tick's, made once and then moved: only where they stand changes.
-func _add_kept_body(id: StringName, player: WoPlayer) -> void:
-	if not _io_kept.has(id) or not is_same(_io_kept[id]["body"], player):
-		_io_kept[id] = io_body(player)
-
-	var body := _io_kept[id]
-	var tunables := player.controller.tunables
-	body["position"] = player.controller.state.position
-
-	if tunables != null:
-		body["height"] = tunables.stand_height
-		body["radius"] = tunables.radius
-
-	_io_bodies.append(body)
 
 
 ## The body a map's volumes and filters see for [param player]. On no Source team (0): a map's team filter then
 ## passes only what it names the other way round (Pauls' knife-round teleports are for terrorists, and sit on its
 ## start line); headless_io reports which filters turn a runner away.
 func io_body(player: WoPlayer) -> Dictionary:
-	var tunables := player.controller.tunables
-	return {
-		"id": String(player.player_id), "body": player, "position": player.controller.state.position,
-		"height": tunables.stand_height if tunables != null else 1.8,
-		"radius": tunables.radius if tunables != null else 0.35,
-		"kind": "player", "name": String(player.player_id), "class": "player", "team": 0,
-	}
+	return _hands.call(&"body_of", player) if _hands != null else {}  # perf-lint: allow dynamic_call the library is optional
 
 
 ## The grab key as "use" on a course that runs its map's entities: an edge, and the first mover
@@ -108,31 +88,18 @@ func _use_io() -> void:
 
 	var space := get_world_3d().direct_space_state if get_world_3d() != null else null
 
-	if space == null:
+	if space == null or _hands == null:
 		return
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-		var pressed := player.wants_grab and not player.use_held
-		player.use_held = player.wants_grab
+	var everybody: Array = players.values()  # perf-lint: allow untyped_array Dictionary.values()
+	var pressed: PackedInt64Array = _hands.call(&"uses", everybody, space, IO_USE_REACH)  # perf-lint: allow dynamic_call the library is optional
 
-		if not pressed or not player.is_alive() or player.watching or player.finished:
-			continue
-
-		var eyes := player.eye_position()
-		var query := PhysicsRayQueryParameters3D.create(eyes, eyes + player.aim_direction() * IO_USE_REACH)
-		query.collide_with_areas = false
-		query.exclude = [player.get_rid()]
-		var hit := space.intersect_ray(query)
-
-		if hit.is_empty():
-			continue
-
-		var mover := stage.io.mover_of((hit["collider"] as Object).get_instance_id())
+	for i in range(0, pressed.size(), 2):
+		var mover := stage.io.mover_of(pressed[i + 1])
 
 		if mover != null:
 			io_log["uses"] = int(io_log["uses"]) + 1
-			var _used := stage.io.world.io.use(mover.index, String(id))
+			var _used := stage.io.world.io.use(mover.index, String((everybody[pressed[i]] as WoPlayer).player_id))
 
 
 ## Spawn protection from the hurt volumes round [param player]'s feet, for as long as it stays in them.
@@ -153,39 +120,6 @@ func _protect_from_hurts(player: WoPlayer) -> void:
 
 	if not held.is_empty():
 		_hurt_grace[player.player_id] = held
-
-
-## Drops each protection whose body has left the volume it covered.
-func _release_hurt_grace() -> void:
-	if _hurt_grace.is_empty():
-		return
-
-	for id: StringName in _hurt_grace.keys():
-		var player: WoPlayer = players.get(id)
-
-		if player == null:
-			_hurt_grace.erase(id)
-			_hurt_grace_at.erase(id)
-			continue
-
-		var feet := player.controller.state.position
-
-		if _hurt_grace_at.get(id, Vector3.INF) == feet:
-			continue
-
-		_hurt_grace_at[id] = feet
-		var tall := player.controller.tunables.stand_height if player.controller.tunables != null else 1.8
-		var held: Dictionary = _hurt_grace[id]
-
-		for entity: Variant in held.keys():
-			var node: GSMapVolumeNode = held[entity]
-
-			if not node.volume.touches_column(feet, tall):
-				held.erase(entity)
-
-		if held.is_empty():
-			_hurt_grace.erase(id)
-			_hurt_grace_at.erase(id)
 
 
 func _io_damage(body: Variant, amount: float, _kind: String, attacker: Variant) -> void:
