@@ -1,5 +1,6 @@
 extends "wo_module_commands.gd"
 
+const WoSimHost := preload("wo_sim_host.gd")
 const WoNetBridge := preload("net/wo_net_bridge.gd")
 const WoPlayer := preload("wo_player.gd")
 const WoAvatars := preload("wo_avatars.gd")
@@ -400,6 +401,8 @@ func _on_config_field(key: String, _value: Variant, _source: String) -> void:
 func _start_workbench(world: WoGame) -> void:
 	workbench = GSGameWorkbench.new()
 	workbench.name = "Workbench"
+	if WoSimHost.is_server_child():
+		WoSimHost.configure_child_workbench(workbench)
 	workbench.dedicated = DisplayServer.get_name() == "headless"
 	workbench.listen_host_fn = func() -> bool: return DisplayServer.get_name() != "headless"
 	var admin_permit := Callable()
