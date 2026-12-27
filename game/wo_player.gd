@@ -5,6 +5,8 @@ const WoController := preload("wo_controller.gd")
 const WoCourse := preload("wo_course.gd")
 const WoFigure := preload("wo_figure.gd")
 const WoAvatars := preload("wo_avatars.gd")
+const WoAfter := preload("wo_after.gd")
+const WoNative := preload("wo_native.gd")
 
 ## One person: how they move, what the course does to them, how far along it they are, and what they hold. What the
 ## course does happens inside their own tick (see [WoController]), so a predicting client gets the same carry, bounce
@@ -207,8 +209,16 @@ var player_key: String:
 ## Climbing, on the course's `ladder` pieces.
 var ladder := GSFpsLadderMode.new()
 
+## Whether nothing of a developer's changes the after-move, so gs-sim may do this player's.
+var after_stock := false
+## One for every player: the call for a tick run outside the world's walk (a client's prediction).
+static var _after := WoAfter.new()
+## This player alone, for that call.
+var _solo := []
+
 
 func _ready() -> void:
+	_solo = [self]
 	controller = WoController.new()
 	controller.name = "Controller"
 	controller.tick_rate = tick_rate
@@ -219,6 +229,10 @@ func _ready() -> void:
 	controller.admin_abilities = true
 	controller.before_fn = _before_tick
 	controller.after_fn = _after_tick
+	controller.batch_fn = _after_tick
+	after_stock = controller.get_script() == WoController and ladder.get_script() == GSFpsLadderMode \
+		and not WoNative.overridden(self, "wo_player.gd", ["_after_tick", "_after_tick_script", "delta_for_tick"],
+			"player after-move")
 	controller.extra_modes = [ladder]
 	add_child(controller)
 
@@ -347,7 +361,15 @@ func _before_tick(tick: int) -> void:
 ## After the motor: what the course does to whoever is on it or in its way, in this order: carry, bounce (a bouncer is
 ## ground), knock last (measured where they ended up). Each writes the STATE and the node together: the next tick
 ## starts from `state.position`, so a node-only displacement is undone.
-func _after_tick(tick: int, state: GSFpsState) -> void:
+func _after_tick(tick: int, state: GSFpsState) -> void:  # native-twin: GSSimWipeoutAfter.run
+	if after_stock and _after.ready(stage) and _after.run(_solo, tick, PackedFloat64Array()).is_empty():
+		return
+
+	_after_tick_script(tick, state)
+
+
+## [method _after_tick] in script, one player at a time.
+func _after_tick_script(tick: int, state: GSFpsState) -> void:  # native-twin: GSSimWipeoutAfter.run
 	global_position = state.position
 
 	if stage == null or not is_instance_valid(stage) or watching:

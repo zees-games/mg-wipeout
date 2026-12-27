@@ -110,7 +110,20 @@ func _run() -> void:
 		remove_child(_world)
 		_world.free()
 		_world = null
-	_report_sections(_entered, _done, 8, 21 if zones else 16)
+	var after := await _after_checks(catalogue, ids)
+	_report_sections(_entered, _done, 9 if after else 8, (21 if zones else 16) + (5 if after else 1))
+
+
+## The after-move, where the library has it; whether it did.
+func _after_checks(catalogue: WoCatalogue, ids: Array) -> bool:
+	var after := GSSim.has(&"wipeout_after")
+	_check(after or OS.get_environment("GS_SIM_REQUIRE_NATIVE") != "1", "the library has the after-move")
+	if after:
+		_entered += 1
+		print("the after-move in one call: seeded states on every course and arena, native against the script")
+		await _after_section(catalogue, ids)
+		_done += 1
+	return after
 
 
 func _seeded_section(catalogue: WoCatalogue, ids: Array) -> void:
@@ -223,6 +236,108 @@ func _live_section(doc: Dictionary) -> void:
 	print("  %d asks checked, %d differ" % [WoCourse.knock_checked, WoCourse.knock_differ])
 	_check(WoCourse.knock_checked > 100, "the stand-ins asked", str(WoCourse.knock_checked))
 	_check(WoCourse.knock_differ == 0, "and no ask differs", str(WoCourse.knock_differ))
+
+
+## `GSSimWipeoutAfter` against `_after_tick_script` from the same state: where a player ends up, how fast, in which
+## mode and with what knock. Rows the call leaves to the script (a ladder to grab) are counted, not compared.
+func _after_section(catalogue: WoCatalogue, ids: Array) -> void:
+	var tally := {"asked": 0, "left": 0, "moved": 0, "knocked": 0, "late": 0, "late_wrong": 0, "differ": []}
+	for id: StringName in ids:
+		var doc: Dictionary = catalogue.courses.get(id, catalogue.arenas.get(id, {}))
+		var game := await _fresh_world(doc)
+		var player := game.add_player(&"u900200", "After")
+		var _built := game.build_stage(doc)
+		var stage: WoCourse = game.stage
+		player.stage = stage
+		if not player.after_stock or not player._after.ready(stage):
+			tally["differ"].append("%s: the call is not available" % id)
+			continue
+		_after_course(id, player, stage, tally)
+		await get_tree().process_frame
+	var asked: int = tally["asked"]
+	var left: int = tally["left"]
+	var moved: int = tally["moved"]
+	var knocked: int = tally["knocked"]
+	var late: int = tally["late"]
+	var late_wrong: int = tally["late_wrong"]
+	var differ: Array = tally["differ"]
+	print("  %d states compared (%d moved, %d knocked), %d left to the script" % [asked, moved, knocked, left])
+	_check(asked > 1000 and left < asked / 4, "the call did the rows itself", "%d, %d left" % [asked, left])
+	_check(moved > 100 and knocked > 50 and late > 20, "and they were carried, held, bounced and knocked", "%d %d %d" % [moved, knocked, late])
+	_check(differ.is_empty(), "every row ends as the script's", "; ".join(differ))
+	_check(late_wrong == 0, "after the walk only due rows are done, with their air time", str(late_wrong))
+
+
+## Seeded states for one built stage, each done by the call and by the script.
+func _after_course(id: StringName, player: WoPlayer, stage: WoCourse, tally: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(String(id)) ^ SEED
+	var spots := _spots(stage)
+	var colliders: Array = stage._by_collider.keys()
+	for collider: int in colliders:
+		spots.append((stage.pieces[int(stage._by_collider[collider][0])]["node"] as Node3D).global_position)
+	var state := player.controller.state
+	for ask in range(RUNS * 2):
+		var tick := rng.randi_range(8, 64 * 120)
+		var feet: Vector3 = spots[rng.randi_range(0, spots.size() - 1)] + Vector3(
+			rng.randf_range(-3.0, 3.0), rng.randf_range(-1.0, 2.0), rng.randf_range(-3.0, 3.0))
+		var velocity := Vector3(rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0), rng.randf_range(-6.0, 6.0))
+		var mode := GSFpsState.Mode.GROUND if ask % 2 == 0 else GSFpsState.Mode.AIR
+		var ground: int = colliders[rng.randi_range(0, colliders.size() - 1)] if not colliders.is_empty() else 0
+		stage.gate_closed = ask % 5 == 0
+		if stage.gate_closed and stage.is_course():
+			feet = (stage.doc["start"]["at"] as Vector3) + Vector3(rng.randf_range(-4.0, 4.0), 0.5, rng.randf_range(-4.0, 4.0))
+		stage.gusts.assign([{"from": tick - 10, "to": tick + 200, "dir": Vector2(1.0, 0.0), "strength": 5.0}] if ask % 3 == 0 else [])
+		stage.strikes.assign([{"tick": tick, "at": feet + Vector3(0.5, 0.0, 0.0), "radius": 3.0}] if ask % 7 == 0 else [])
+		player.knocks = 0
+		var out := []
+		var was_left := false
+		for native in [false, true]:
+			state.position = feet
+			state.velocity = velocity
+			state.mode = mode
+			state.ground_id = ground
+			player.global_position = feet
+			player._knocked_tick = -100
+			player.knocks = 0
+			if native:
+				was_left = not player._after.run([player], tick, PackedFloat64Array()).is_empty()
+			else:
+				player._after_tick_script(tick, state)
+			out.append([state.position, state.velocity, state.mode, player.knocks, player.global_position])
+		if was_left:
+			tally["left"] += 1
+			continue
+		tally["asked"] += 1
+		tally["moved"] += 1 if (out[0][0] as Vector3) != feet else 0
+		tally["knocked"] += 1 if int(out[0][3]) > 0 else 0
+		var same: bool = (out[0][0] as Vector3).is_equal_approx(out[1][0]) and (out[0][1] as Vector3).is_equal_approx(out[1][1]) \
+			and out[0][2] == out[1][2] and out[0][3] == out[1][3] and (out[0][4] as Vector3).is_equal_approx(out[1][4])
+		if not same and tally["differ"].size() < 8:
+			tally["differ"].append("%s tick %d at %s: script %s, native %s" % [id, tick, feet, out[0], out[1]])
+		_after_late(player, tick, [feet, velocity, mode, ground], tally)
+
+
+## After the walk: a row not due is left alone, and a bounce or knock counts the air time the tick did not.
+func _after_late(player: WoPlayer, tick: int, seeded: Array, tally: Dictionary) -> void:
+	var state := player.controller.state
+	state.position = seeded[0]
+	state.velocity = seeded[1]
+	state.mode = seeded[2]
+	state.ground_id = seeded[3]
+	state.airborne_time = 0.0
+	player._knocked_tick = -100
+	var before := PackedFloat64Array([0.5])
+	player.controller.after_due = false
+	var _none := player._after.run([player], tick, before)
+	if state.position != seeded[0]:
+		tally["late_wrong"] += 1
+	player.controller.after_due = true
+	var _rest := player._after.run([player], tick, before)
+	if state.mode != seeded[2] and state.mode == GSFpsState.Mode.AIR:
+		tally["late"] += 1
+		tally["late_wrong"] += 0 if is_equal_approx(state.airborne_time, 0.5 + 1.0 / TICK_RATE) else 1
+	tally["late_wrong"] += 1 if player.controller.after_due else 0
 
 
 func _zones_section(catalogue: WoCatalogue, ids: Array) -> void:

@@ -14,6 +14,13 @@ var before_fn: Callable = Callable()
 ## the motor has moved them — a carry, a knock, a bounce.
 var after_fn: Callable = Callable()
 
+## Set round a roster walk whose after-moves run in one call once everyone has moved ([code]wo_after.gd[/code]):
+## the tick only marks [member after_due]. [member batch_fn] is what that call stands for; another
+## [member after_fn] is still called.
+var after_batched := false
+var after_due := false
+var batch_fn: Callable = Callable()
+
 
 func _on_pre_simulate(tick: int, _delta: float) -> void:
 	if before_fn.is_valid():
@@ -21,5 +28,7 @@ func _on_pre_simulate(tick: int, _delta: float) -> void:
 
 
 func _on_post_simulate(tick: int, _delta: float) -> void:
-	if after_fn.is_valid():
+	if after_batched and after_fn == batch_fn:
+		after_due = true
+	elif after_fn.is_valid():
 		after_fn.call(tick, state)

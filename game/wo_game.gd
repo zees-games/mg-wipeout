@@ -1,6 +1,7 @@
 extends "wo_game_io.gd"
 
 const WoBreakFx := preload("wo_break_fx.gd")
+const WoAfter := preload("wo_after.gd")
 const WoWeaponLayer := preload("wo_weapon_layer.gd")
 const WoAmbience := preload("wo_ambience.gd")
 const WoContent := preload("wo_content.gd")
@@ -109,6 +110,9 @@ signal prop_shattered(at: Vector3, material: int)
 
 ## Whether the stage draws its sky and water. A client sets it.
 @export var draw_world: bool = false
+
+## The players' after-moves in one gs-sim call.
+var _after := WoAfter.new()
 
 ## gs-player-controller's roster walk, lent to every player while `native_walk` is on.
 var _roster_walk: RefCounted = null
@@ -2058,11 +2062,7 @@ func _step(delta: float) -> void:
 
 	if config.native_walk and _roster_walk == null:
 		_roster_walk = WoPlayer.new_walk()
-	var walk: RefCounted = _roster_walk if config.native_walk else null
-	for id: StringName in players:
-		var mover: WoPlayer = players[id]
-		mover.walk = walk
-		mover.simulate(_tick, delta)
+	_after.step_roster(stage, players.values(), _roster_walk if config.native_walk else null, _tick, delta)
 
 	_use_io()
 	# Progress first: a map teleport or kill in this tick must not take a runner who has just finished.
