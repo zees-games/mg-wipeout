@@ -5,6 +5,7 @@ const WoConfig := preload("../game/wo_config.gd")
 const WoCourse := preload("../game/wo_course.gd")
 const WoGame := preload("../game/wo_game.gd")
 const WoNative := preload("../game/wo_native.gd")
+const WoPlayer := preload("../game/wo_player.gd")
 
 ## What a stand-in asks of the course's hazards goes to gs-sim's `GSSimHazards` when the library is there, and it must
 ## answer as the script does, on every course, with the cull on and off, native_knock off, a rebuilt course and a field
