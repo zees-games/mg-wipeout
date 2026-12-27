@@ -383,7 +383,6 @@ func _build_stage() -> void:
 	stage.tick_rate = tick_rate
 	stage.draw_world = draw_world
 	stage.authoritative = authoritative
-	stage.tile_margin_seconds = config.bot_tile_margin_seconds
 	stage.toy_rules = toy_rules
 	stage.gravity = config.gravity
 	stage.io_hooks = {"damage_fn": _io_damage, "move_fn": _io_move, "event_fn": _io_event}
@@ -799,11 +798,7 @@ func remove_player(player_id: StringName) -> void:
 
 	players.erase(player_id)
 	sides.erase(player_id)
-	_bot_route.erase(player_id)
-	_bot_racer.erase(player_id)
-	_bot_wait.erase(player_id)
-	_bot_runup.erase(player_id)
-	_bot_stuck.erase(player_id)
+	runners.forget(player_id)
 	player.queue_free()
 	if block_rules != null:
 		block_rules.call(&"forget", player_id)
@@ -1303,8 +1298,7 @@ func _place_on_start() -> void:
 
 		var spot := stage.start_spot(seat, ids.size())
 		player.place_at(spot[0], spot[1])
-		_bot_route[player.player_id] = 0
-		_bot_racer.erase(player.player_id)
+		runners.restart(self, player)
 
 		if spectate != null:
 			spectate.on_spawned(player.player_id)
@@ -2184,7 +2178,7 @@ func _passed(player: WoPlayer, what: int, which: int) -> void:
 
 			# A stand-in carries on from the route point nearest where it was sent; the pad's own is far behind.
 			if player.is_bot:
-				_bot_route[player.player_id] = _route_after(sent[0] as Vector3)
+				runners.sent(self, player.player_id, sent[0] as Vector3)
 		Seen.CROSSED:
 			player.checkpoint = which
 			checkpoint_reached.emit(player.player_id, which)
@@ -2233,28 +2227,15 @@ func _finish(player: WoPlayer) -> void:
 
 
 ## What a stand-in does. On a course: follow the document's route, jump where it says, and
-## sometimes get it wrong. In a final death: get something in its hands and use it.
+## sometimes get it wrong. In a final death: get something in its hands and use it. All of it is
+## gs-sim's; a course that is a map's own world has no route, and [WoIoBot] steers there.
 func _drive_bots() -> void:
 	racer.mistakes = config.bot_mistakes
+	var mode := 0 if phase == Phase.IDLE or phase == Phase.COUNTDOWN else (2 if phase == Phase.FINALE else 1)
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-
-		if not player.is_bot or not player.is_alive():
-			continue
-
-		var command := GSFpsCommand.new()
-		command.yaw = player.controller.state.yaw
-		command.pitch = player.controller.state.pitch
-		(_racer_of(player)["aim"] as GSBotAim).view_from(command.yaw, command.pitch)
-
-		if player.watching or phase == Phase.IDLE or phase == Phase.COUNTDOWN:
-			pass
-		elif stage.is_course() and not player.finished:
-			_bot_run(player, command)
-		elif phase == Phase.FINALE:
-			_bot_fight(player, command)
-
+	for player: WoPlayer in runners.run(self, mode):
+		var command := player.controller.current_command
+		_bot_run_io(player, command)
 		player.controller.apply_command(command)
 
 

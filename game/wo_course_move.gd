@@ -29,12 +29,6 @@ func carries(ground_id: int) -> bool:
 		and (io == null or str(pieces[int((found as Array)[0])]["kind"]) != "world" or io.carries(ground_id))
 
 
-## The kind of piece [param ground_id] belongs to (`turntable`, `seesaw`, `box`…), or "".
-func ground_kind(ground_id: int) -> String:
-	var found: Variant = _by_collider.get(ground_id)
-	return str(pieces[int((found as Array)[0])]["kind"]) if found != null else ""
-
-
 ## The upward speed a bouncer under [param ground_id] gives, or 0.
 func bounce(ground_id: int) -> float:
 	var found: Variant = _by_collider.get(ground_id)

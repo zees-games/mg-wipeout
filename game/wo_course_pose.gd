@@ -14,13 +14,6 @@ const PLAYER_HEIGHT := 1.8
 
 const PLAYER_CROUCHED := 0.9
 
-## Seconds either side of a stand-in's time on a tile that the tile must be up too
-## ([method tile_crossing_clear]): a run is not quite the model's.
-const TILE_MARGIN_SECONDS := 0.08
-
-## The margin in force; [member WoConfig.bot_tile_margin_seconds] on the server.
-var tile_margin_seconds: float = TILE_MARGIN_SECONDS
-
 ## The map's own entity logic when a `world` piece says `"io": true`; else null.
 var io: WoCourseIo = null
 
@@ -32,9 +25,6 @@ var pieces: Array[Dictionary] = []
 
 ## Collider instance id -> [code][piece index, sub-index][/code], for the carry and the bounce.
 var _by_collider: Dictionary = {}
-
-## "piece/col" to whether that column of tiles can be crossed at all. See [method tile_column_crossable].
-var _crossable: Dictionary = {}
 
 ## The tick the moving pieces were last posed at, so a second call for the same tick is free.
 var _posed_tick: int = -2147483648

@@ -662,8 +662,8 @@ func _test_the_racers() -> void:
 	a.is_bot = true
 	var b := game.add_player(&"u900011", "B")
 	b.is_bot = true
-	var fa := float(game._racer_of(a)["factor"])
-	var fb := float(game._racer_of(b)["factor"])
+	var fa := game.runners.factor_of(a.player_id)
+	var fb := game.runners.factor_of(b.player_id)
 	var spread := racer.value("variety")
 	_check(not is_equal_approx(fa, fb) and absf(fa - 1.0) <= spread + 0.001 and absf(fb - 1.0) <= spread + 0.001,
 		"two stand-ins are two runners: their own share of the mistakes", "%.2f and %.2f" % [fa, fb])
@@ -678,13 +678,13 @@ func _test_the_racers() -> void:
 	command.yaw = a.controller.state.yaw
 	var first := -1.0
 	var fastest := 0.0
-	var start := game._bot_now()
+	game.runners.tune(game)
+	var start := game._tick
 	for _i in range(TICK_RATE * 2):
 		var before := command.yaw
-		(game._racer_of(a)["aim"] as GSBotAim).view_from(command.yaw, command.pitch)
-		game._aim_bot(a, command, b)
+		var _fired := game.runners.aim_once(game, a.player_id, b.player_id, command)
 		if command.is_pressed(GSFpsCommand.BUTTON_USER_0) and first < 0.0:
-			first = game._bot_now() - start
+			first = float(game._tick - start) / TICK_RATE
 		fastest = maxf(fastest, absf(wrapf(command.yaw - before, -180.0, 180.0)) * TICK_RATE)
 		game._tick += 1
 	_check(first >= profile.reaction * 0.85 and fastest <= profile.turn_rate * 1.02,

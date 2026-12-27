@@ -62,13 +62,13 @@ func _ready() -> void:
 		if bot.controller.state.mode == GSFpsState.Mode.GROUND:
 			seen["ground"] = bot.controller.state.position.snapped(Vector3(0.01, 0.01, 0.01))
 
-		seen["route"] = int(game._bot_route.get(bot.player_id, 0))
+		seen["route"] = game.runners.route_of(bot.player_id)
 
 		if every > 0.0 and i % maxi(int(every * 64.0), 1) == 0:
 			print("t=%.2f %s at %s v %s route %d wait %d" % [game.course_elapsed,
 				WoGame.Phase.keys()[game.phase], bot.controller.state.position.snapped(Vector3(0.01, 0.01, 0.01)),
 				bot.controller.state.velocity.snapped(Vector3(0.1, 0.1, 0.1)), seen["route"],
-				int(game._bot_wait.get(bot.player_id, 0))])
+				game.runners.wait_of(bot.player_id)])
 
 		if bot.knocks != int(seen["knocks"]):
 			seen["knocks"] = bot.knocks
@@ -76,7 +76,7 @@ func _ready() -> void:
 				seen["lines"] = int(seen["lines"]) + 1
 				print("knock at %s  heading for route %d  t=%.1f" % [
 					bot.controller.state.position.snapped(Vector3(0.01, 0.01, 0.01)),
-					int(game._bot_route.get(bot.player_id, -1)), game.course_elapsed])
+					game.runners.route_of(bot.player_id), game.course_elapsed])
 
 		if i == 200 and OS.get_environment("WO_PROBE") != "":
 			_probe(game)

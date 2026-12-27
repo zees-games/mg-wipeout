@@ -1,6 +1,6 @@
 extends RefCounted
 ## A course's decks in gs-sim: every piece written once per build into `GSSimCourseDeck`, which then moves the pieces and
-## answers what [WoCourse] asks of them: what is supported, how a carrier moves, the tile grids and their crossings.
+## answers what [WoCourse] asks of them: what is supported, how a carrier moves, the tile grids.
 
 const WoTextures := preload("wo_textures.gd")
 ## kind -> the child that moves, for a piece whose own node stays put.

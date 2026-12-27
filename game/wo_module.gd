@@ -371,8 +371,6 @@ func _on_config_field(key: String, _value: Variant, _source: String) -> void:
 		"bot_mistakes":
 			if world.racer != null:
 				world.racer.mistakes = config.bot_mistakes
-		"bot_tile_margin_seconds":
-			world.stage.tile_margin_seconds = config.bot_tile_margin_seconds
 		"friendly_fire":
 			if world.combat != null and world.combat.rules != null:
 				world.combat.rules.friendly_fire = config.friendly_fire

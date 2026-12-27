@@ -1,4 +1,4 @@
-extends "wo_game_bot_run.gd"
+extends "wo_game_runners.gd"
 
 ## What a map's own logic does to people on a course: hurts, falls, teleports, pushes, uses and shots.
 
@@ -335,17 +335,7 @@ func _fell(player: WoPlayer) -> void:
 			var _healed := player.health.heal(player.health.max_health)
 
 	if player.is_bot:
-		_bot_route[player.player_id] = _route_after(player.controller.state.position)
-		var put_on := int((stage.route()[_bot_route[player.player_id]] as Dictionary).get("branch", 0)) \
-			if int(_bot_route[player.player_id]) < stage.route().size() else 0
-		if put_on != 0:
-			_racer_of(player)["branch"] = put_on
-		# Shaking it off: a person back on the deck looks round before running again.
-		var racing := _racer_of(player)
-		racing["pause_until"] = _tick + int(racer.value("recover") * float(racing["factor"]) * float(tick_rate))
-		racing["plan_index"] = -1
-		racing["backed_up"] = -1
-		racing["backup_until"] = 0
+		runners.fell(self as Node as WoGame, player.player_id, player.controller.state.position)
 
 	if progress != null:
 		progress.on_fell(player.player_id)

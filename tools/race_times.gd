@@ -248,7 +248,7 @@ func _trace_bots(game: WoGame, field: Array[WoPlayer], follow: String, last_at: 
 			if bot.display_name == follow:
 				var st := bot.controller.state
 				print("  %-10s t=%6.2f at=%s v=%s %s route=%s" % [follow, game.course_elapsed, st.position.snapped(Vector3.ONE * 0.01),
-					st.velocity.snapped(Vector3.ONE * 0.1), "G" if grounded else "A", game._bot_route.get(bot.player_id, -1)])
+					st.velocity.snapped(Vector3.ONE * 0.1), "G" if grounded else "A", game.runners.route_of(bot.player_id)])
 			if grounded:
 				last_at[bot.player_id] = bot.controller.state.position
 				var tile := game.stage.tile_under(bot.controller.state.ground_id)
@@ -261,7 +261,7 @@ func _trace_bots(game: WoGame, field: Array[WoPlayer], follow: String, last_at: 
 			elif bot.get_meta(&"was_grounded", false):
 				var v := bot.controller.state.velocity
 				print("  air   %-10s t=%5.2f at=%s v=(%.1f flat, %.1f up) route=%s" % [bot.display_name, game.course_elapsed,
-					bot.controller.state.position.snapped(Vector3.ONE * 0.1), Vector2(v.x, v.z).length(), v.y, game._bot_route.get(bot.player_id, -1)])
+					bot.controller.state.position.snapped(Vector3.ONE * 0.1), Vector2(v.x, v.z).length(), v.y, game.runners.route_of(bot.player_id)])
 			bot.set_meta(&"was_grounded", grounded)
 			if bot.knocks > int(bot.get_meta(&"knocks_told", 0)):
 				bot.set_meta(&"knocks_told", bot.knocks)
@@ -274,7 +274,7 @@ func _print_end(game: WoGame, field: Array[WoPlayer], columns: Dictionary, tile_
 	print("  tiles falls from the tiles or the deck before them: %d" % tile_falls[0])
 	for bot in field:
 		print("  end   %-10s %s at %s route %s falls %d" % [bot.display_name, "home %.1f s" % bot.finish_seconds if bot.finished else "out" if bot.watching else "running",
-			bot.controller.state.position.snapped(Vector3.ONE * 0.1), game._bot_route.get(bot.player_id, -1), bot.falls])
+			bot.controller.state.position.snapped(Vector3.ONE * 0.1), game.runners.route_of(bot.player_id), bot.falls])
 
 
 func _watch_falls(game: WoGame, last_at: Dictionary, tile_falls: Array) -> void:
