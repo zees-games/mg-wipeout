@@ -1,6 +1,7 @@
 extends "wo_client_hear.gd"
 
 const WoWorld := preload("wo_world.gd")
+const WoSimHost := preload("wo_sim_host.gd")
 
 ## One local player, a camera and a HUD over an [WoGame], offline or against a server.
 ## One client for both: offline is the same world with `authoritative` true; the difference is [WoNetBridge]. A
@@ -25,13 +26,19 @@ const CHASE_UP := 2.1
 @export var third_person: bool = false
 
 
+## The second process the solo server ticks in; null when playing in process or on somebody's server.
+var _sim_host: WoSimHost = null
+
+
 func _ready() -> void:
+	if await _sim_host_first():
+		return
 	# First, before anything can be drawn: the course arrives after this node is in the tree.
 	# The platform puts the loading cover up, held until the player exists and the camera is
 	# current, and finds the link.
 	platform = GSGameClient.new()
 	platform.name = "Platform"
-	platform.force_offline = force_offline
+	_link_sim_host(platform)
 	platform.spawned_fn = func() -> bool: return player != null
 	platform.scoreboard_action = WoBindings.SCOREBOARD
 	# GameSpice Game compiles the map's world and prop shaders behind the loading cover.
@@ -87,6 +94,73 @@ func _ready() -> void:
 		GSLog.result(CHANNEL, "the netcode", netted)
 		if netted.ok:
 			_start_remote_workbench()
+
+
+## True when this process is the server a solo client started, or when the client left the tree while its server booted:
+## `_ready` stops there. Otherwise a launched solo game has its server up in a second process by the time this returns.
+func _sim_host_first() -> bool:
+	if WoSimHost.is_server_child():
+		_become_sim_server()
+		return true
+	var tree := get_tree()
+	var offline_args := OS.get_cmdline_user_args()
+	var why := WoSimHost.unavailable_reason(offline_args, tree.current_scene == self)
+	if why != "":
+		WoSimHost.warn_main_thread(why)
+		return false
+	# Nothing exists yet for a frame to run on.
+	_set_running(false)
+	tree.call_group(&"gs_launch_cover", &"hold")
+	await _start_sim_host()
+	tree.call_group(&"gs_launch_cover", &"release")
+	if not is_inside_tree():
+		return true
+	_set_running(true)
+	return false
+
+
+func _set_running(on: bool) -> void:
+	set_process(on)
+	set_physics_process(on)
+	set_process_input(on)
+	set_process_unhandled_input(on)
+
+
+func _link_sim_host(p: GSGameClient) -> void:
+	p.force_offline = force_offline and _sim_host == null
+	if _sim_host != null:
+		p.link = _sim_host.link
+		p.local_link = true
+
+
+func _become_sim_server() -> void:
+	_set_running(false)
+	var script := (get_script() as Script).resource_path.get_base_dir().path_join("wo_sim_server.gd")
+	var server: Node = (load(script) as GDScript).new()
+	server.name = WoSimHost.ANCHOR
+	get_tree().root.add_child.call_deferred(server)
+	queue_free()
+
+
+func _start_sim_host() -> void:
+	var host := WoSimHost.new()
+	host.name = "SimHost"
+	add_child(host)
+	var started: GSResult = await host.start(_wanted_bots(), config_file)
+	GSLog.result(CHANNEL, "sim host", started)
+	if started.ok:
+		_sim_host = host
+		return
+	host.queue_free()
+
+
+## [member offline_bots], or `-- --bots N`.
+func _wanted_bots() -> int:
+	var args := OS.get_cmdline_user_args()
+	var at := args.find("--bots")
+	if at >= 0 and at + 1 < args.size() and args[at + 1].is_valid_int():
+		return maxi(args[at + 1].to_int(), 0)
+	return offline_bots
 
 
 ## The simulation this client draws: authoritative offline, a replica when connected.
@@ -145,17 +219,15 @@ func _ragdoll_sound(id: StringName, at: Vector3, volume: float) -> void:
 func _exit_tree() -> void:
 	# A static outlives the game: the next one the shell loads must not look for its art here.
 	ZeeModelCache.set_asset_root("res://")
+	if _sim_host != null and is_instance_valid(_sim_host):
+		_sim_host.stop()
 
 
 func _start_offline() -> void:
 	# Stand-ins to race, named as a server names them. Solo by default, so each is a side of
 	# their own; with teams they are dealt round the sides the local player is not on first.
 	var taken: Array = ["You"]
-	var count := offline_bots
-	var args := OS.get_cmdline_user_args()
-	var at := args.find("--bots")
-	if at >= 0 and at + 1 < args.size() and args[at + 1].is_valid_int():
-		count = maxi(args[at + 1].to_int(), 0)
+	var count := _wanted_bots()
 	for i in range(count):
 		var side := 0
 
@@ -336,7 +408,7 @@ func _build_netcode() -> GSResult:
 	# Before the seal and in the server's order (after the bridge), or the actions stay local.
 	GSLog.result(CHANNEL, "avatar action message", GSGameAvatarActionMessage.register(net))
 	# The server's order again (after the avatar frame): the remote workbench's frame.
-	workbench_remote = GSGameWorkbenchRemoteClient.attach(net)
+	workbench_remote = WoSimHost.remote_client(net, _sim_host)
 	net.messages.seal()
 
 	bridge.hello_received.connect(_on_hello)
