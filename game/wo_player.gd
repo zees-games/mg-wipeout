@@ -672,3 +672,12 @@ func describe() -> Dictionary:
 ## Drops the shared weapon catalogue, for a suite that quits.
 static func forget_cache() -> void:
 	_weapon_catalogue = null
+
+
+## The id of the weapon in this player's hand now, or &"".
+func held_id() -> StringName:  # hot-script: asked once per audible step
+	var rig := _rig()
+	if rig != null and rig.arsenal != null:
+		var def := rig.arsenal.current_def()
+		return def.id if def != null else &""
+	return held_by_slot(dealt, mirror_slot) if mirrored else &""

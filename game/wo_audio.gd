@@ -1,5 +1,6 @@
 extends "wo_audio_synth.gd"
 
+const WoPlayer := preload("wo_player.gd")
 const WoAmbience := preload("wo_ambience.gd")
 const WoCourse := preload("wo_course.gd")
 const WoPaths := preload("wo_paths.gd")
@@ -295,6 +296,8 @@ func setup() -> GSResult:
 		return ready_now
 
 	var _steps := setup_footsteps(&"foam")
+	steps.default_gear = &"light"
+	steps.gear_of = _gear_of
 	var _beds := setup_beds(&"amb_outdoor")
 	var _moods := setup_moods(WoAmbience.DEFAULT_MOOD, WoAmbience.make_rules(), &"amb_outdoor")
 	ambient.prefix_moods = WoAmbience.PREFIX_MOODS
@@ -327,6 +330,12 @@ static func standin_ids(catalogue: GSAudioCatalogue) -> Array[String]:
 			out.append(String(id))
 
 	return out
+
+
+# Asked only as a step plays: what that player has in hand.
+func _gear_of(body: Node3D) -> StringName:  # hot-script: asked once per audible step
+	var who := body as WoPlayer
+	return GSAudioStock.gear_of_weapon(who.held_id()) if who != null else &""
 
 
 ## Everybody this client knows steps, once a frame: players and bots alike.

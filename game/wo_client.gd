@@ -292,8 +292,7 @@ func _client_net_config() -> GSNetConfig:
 	config.tick_rate = game.tick_rate
 	config.snapshot_rate = WoGame.NET_SNAPSHOT_RATE
 	config.enable_prediction = true
-	# Off on a client: rewinding is what a server does to resolve somebody's shot, and a
-	# client resolves nobody's.
+	# Off on a client: rewinding resolves somebody's shot on a server; a client resolves nobody's.
 	config.enable_lag_compensation = false
 	config.max_entities_per_snapshot = 0
 	# From the game, not written here. Two files holding this number is how another game in
@@ -412,11 +411,12 @@ func _avatar_figure(peer_id: int) -> Object:
 	return who.figure.person if who != null and who.figure != null else null
 
 
-func _adopt(candidate: WoPlayer) -> void:
+func _adopt(candidate: WoPlayer) -> void:  # hot-script: wiring once per adopted player, not per tick
 	if candidate == null or player == candidate:
 		return
 
 	player = candidate
+	if audio != null and audio.steps != null: audio.steps.local_body = player
 	# No gate on a client built without `_ready` (a suite adopting a player by hand).
 	if gate != null:
 		gate.freeze(player)
