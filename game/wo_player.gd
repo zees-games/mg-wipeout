@@ -230,9 +230,8 @@ func _ready() -> void:
 	controller.before_fn = _before_tick
 	controller.after_fn = _after_tick
 	controller.batch_fn = _after_tick
-	after_stock = controller.get_script() == WoController and ladder.get_script() == GSFpsLadderMode \
-		and not WoNative.overridden(self, "wo_player.gd", ["_after_tick", "_after_tick_script", "delta_for_tick"],
-			"player after-move")
+	after_stock = controller.get_script() == WoController \
+		and not WoNative.overridden(self, "wo_player.gd", ["_after_tick"], "player after-move")
 	controller.extra_modes = [ladder]
 	add_child(controller)
 
@@ -361,87 +360,8 @@ func _before_tick(tick: int) -> void:
 ## After the motor: what the course does to whoever is on it or in its way, in this order: carry, bounce (a bouncer is
 ## ground), knock last (measured where they ended up). Each writes the STATE and the node together: the next tick
 ## starts from `state.position`, so a node-only displacement is undone.
-func _after_tick(tick: int, state: GSFpsState) -> void:  # native-twin: GSSimWipeoutAfter.run
-	if after_stock and _after.ready(stage) and _after.run(_solo, tick, PackedFloat64Array()).is_empty():
-		return
-
-	_after_tick_script(tick, state)
-
-
-## [method _after_tick] in script, one player at a time.
-func _after_tick_script(tick: int, state: GSFpsState) -> void:  # native-twin: GSSimWipeoutAfter.run
-	global_position = state.position
-
-	if stage == null or not is_instance_valid(stage) or watching:
-		return
-
-	# Settling under the load cover: the body lands, nothing on the course acts on it. Connected
-	# the server did not wait for our cover, so the next snapshot corrects whatever it did.
-	if has_meta(GSLoadGate.SETTLING_META):
-		return
-
-	ladder.volumes = stage.ladder_boxes()
-	if not ladder.volumes.is_empty():
-		var cmd := controller.current_command
-		if cmd != null:
-			var view := GSFpsMotor._view_basis(state.yaw, 0.0)
-			var intent: Vector3 = view.right * cmd.move.x + view.forward * cmd.move.y
-			ladder.wish = Vector3(intent.x, 0.0, intent.z).normalized()
-		ladder.update(controller.motor, state)
-
-	# The countdown is spent in the pen: a jump over its wall is put back.
-	var held := stage.confine_to_start(state.position)
-	if not held.is_equal_approx(state.position):
-		state.position = held
-		state.velocity.x = 0.0
-		state.velocity.z = 0.0
-
-	if state.mode == GSFpsState.Mode.GROUND and state.ground_id != 0:
-		var moved := stage.carry(state.ground_id, state.position, tick)
-
-		if moved != Vector3.ZERO:
-			state.position += moved
-
-		var up := stage.bounce(state.ground_id)
-
-		if up > 0.0:
-			state.velocity.y = up
-			state.mode = GSFpsState.Mode.AIR
-
-	# The wind, a push every tick it blows; half as hard on somebody standing, because the
-	# ground holds them. In the state, so it is predicted like everything else here.
-	var gust := stage.wind(tick)
-	if gust != Vector3.ZERO:
-		var hold := 0.5 if state.mode == GSFpsState.Mode.GROUND else 1.0
-		state.velocity += gust * hold * delta_for_tick()
-
-	var bolt := stage.strike(state.position, tick)
-	if bolt != Vector3.ZERO:
-		_knocked_tick = tick
-		knocks += 1
-		last_knock_speed = Vector2(bolt.x, bolt.z).length()
-		last_knock_struck = true
-		last_knock_direction = Vector3(bolt.x, 0.0, bolt.z).normalized()
-		state.velocity = bolt
-		state.mode = GSFpsState.Mode.AIR
-		state.position.y += 0.05
-
-	if tick - _knocked_tick > 6:
-		var thrown := stage.bot_knock(state.position, state.is_crouched(), tick, knock_limits)
-
-		if thrown != Vector3.ZERO:
-			_knocked_tick = tick
-			knocks += 1
-			last_knock_speed = Vector2(thrown.x, thrown.z).length()
-			last_knock_struck = false
-			last_knock_direction = Vector3(thrown.x, 0.0, thrown.z).normalized()
-			state.velocity = thrown
-			state.mode = GSFpsState.Mode.AIR
-			# Lifted clear of the ground this tick, or the motor's ground snap takes the throw
-			# straight back on the next one and the knock reads as a stumble.
-			state.position.y += 0.05
-
-	global_position = state.position
+func _after_tick(tick: int, _state: GSFpsState) -> void:
+	_after.run(_solo, stage, tick, PackedFloat64Array())
 
 
 func delta_for_tick() -> float:

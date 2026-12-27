@@ -1,19 +1,17 @@
 extends RefCounted
 ## The after-move of the roster in one gs-sim call ([code]GSSimWipeoutAfter[/code]): ladders, the start pen, carry,
-## bounce, wind, lightning and knocks. [code]wo_player._after_tick_script[/code] is the specification, and runs for
-## every row when the library is older or a developer's script changes what the call replaces.
+## bounce, wind, lightning and knocks. A rule a developer's script replaces on the course is asked of the course.
 
 const WoCourse := preload("wo_course.gd")
-const WoCourseDeck := preload("wo_course_deck.gd")
 const WoNative := preload("wo_native.gd")
 
-## What of [code]wo_course.gd[/code] the call does itself.
-const COURSE_HOOKS: PackedStringArray = ["ladder_boxes", "confine_to_start", "is_course", "_yaw_basis", "carry",
-	"carry_script", "bounce", "wind", "strike", "bot_knock", "knock", "hazards_native", "native_deck"]
+## The course's rules a script may replace, in the order of the call's `overridden` bits.
+const RULES: Array[Array] = [["confine_to_start", "is_course"], ["carry"], ["bounce"], ["wind"], ["strike"],
+	["knock"]]
 
 var _native: Object = null
 var _stage: WoCourse = null
-var _stock := false
+var _overridden := 0
 
 
 func _init() -> void:
@@ -21,72 +19,41 @@ func _init() -> void:
 		_native = ClassDB.instantiate(&"GSSimWipeoutAfter")
 
 
-# hot-script: asks once per stage whether the native call may run
-## Whether a run on [param stage] can be asked for now: the library has it, the course's rules are the stock ones and
-## nobody is comparing native with script.
-func ready(stage: WoCourse) -> bool:
+## The after-move of [param players] on [param stage]. [param airborne] is their air time before a walk that left the
+## after-moves due, or empty from inside a player's own tick.
+func run(players: Array, stage: WoCourse, tick: int, airborne: PackedFloat64Array) -> void:  # perf-lint: allow untyped_array Dictionary.values()
 	if _native == null or stage == null or not is_instance_valid(stage):
-		return false
+		return
 
 	if stage != _stage:
 		_stage = stage
-		_stock = not WoNative.overridden(stage, "wo_course.gd", COURSE_HOOKS, "course after-move")
+		_overridden = 0
 
-	return _stock and not WoCourse.knock_verify and not WoCourseDeck.verify
+		for i in RULES.size():
+			if WoNative.overridden(stage, "wo_course.gd", PackedStringArray(RULES[i]), "course after-move"):
+				_overridden |= 1 << i
 
-
-## Each player's air time, asked before the walk that defers their after-moves.
-# native-twin: GSSimWipeoutAfter.begin
-func begin(players: Array) -> PackedFloat64Array:  # perf-lint: allow untyped_array Dictionary.values()
-	return _native.call(&"begin", players)  # perf-lint: allow dynamic_call the library is optional
-
-
-## The after-move of [param players] on the stage [method ready] was last asked about. [param airborne] is
-## [method begin]'s answer, or empty from inside a player's own tick. The numbers of the rows left to the script come
-## back: all of them when the course has no native tables.
-# native-twin: GSSimWipeoutAfter.run
-func run(players: Array, tick: int, airborne: PackedFloat64Array) -> PackedInt32Array:  # perf-lint: allow untyped_array Dictionary.values()
 	# Asked for every time: they are where the tick rate and the culling reach gs-sim.
-	var hazards: Variant = _stage.hazards_native()
-	var deck := _stage.native_deck()
+	var hazards: Variant = stage.hazards_native()
+	var deck := stage.native_deck()
 
 	if hazards != null and deck != null:
-		return _native.call(&"run", players, _stage, deck.table, hazards, _stage.ladder_boxes(),  # perf-lint: allow dynamic_call the library is optional
-			GSLoadGate.SETTLING_META, tick, airborne)
-
-	var left := PackedInt32Array()
-
-	for i in players.size():
-		if airborne.is_empty() or players[i].controller.after_due:
-			players[i].controller.after_due = false
-			left.append(i)
-
-	return left
+		_native.call(&"run", players, stage, deck.table, hazards, stage.ladder_boxes(),  # perf-lint: allow dynamic_call the library is optional
+			GSLoadGate.SETTLING_META, tick, airborne, _overridden)
 
 
-# hot-script: the roster walk itself; moving it is gs-player-controller's roster lanes
-## The world's walk: every player simulates, then the after-moves left due run in one call, and the rows that call
-## names back run in script.
+## The world's walk: every player simulates, then the after-moves left due run in one call.
 func step_roster(stage: WoCourse, movers: Array, walk: RefCounted, tick: int, delta: float) -> void:  # perf-lint: allow untyped_array Dictionary.values()
-	var batched := ready(stage)
-	var airborne := begin(movers) if batched else PackedFloat64Array()
+	var batched := _native != null and stage != null
+	var airborne: PackedFloat64Array = _native.call(&"begin", movers) if batched else PackedFloat64Array()  # perf-lint: allow dynamic_call the library is optional
 
 	for mover in movers:
 		mover.walk = walk
 		mover.controller.after_batched = batched and mover.after_stock
 		mover.simulate(tick, delta)
 
-	if not batched:
-		return
-
-	for i in run(movers, tick, airborne):
-		var mover: Node3D = movers[i]
-		var state: GSFpsState = mover.controller.state
-		var mode := state.mode
-		mover._after_tick_script(tick, state)
-		# The tick counted its air time on the mode the motor left, before the course changed it.
-		if state.mode != mode:
-			state.airborne_time = airborne[i] + mover.delta_for_tick() if state.mode == GSFpsState.Mode.AIR else 0.0
+	if batched and not movers.is_empty():
+		run(movers, stage, tick, airborne)
 
 	for mover in movers:
 		mover.controller.after_batched = false

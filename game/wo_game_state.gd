@@ -11,7 +11,8 @@ const WoRacer := preload("wo_racer.gd")
 const WoSpawnEdit := preload("wo_spawn_edit.gd")
 
 ## This tick's walkers against the toys, kept between ticks.
-var _toy_push := preload("wo_toy_push.gd").new()
+## The tick's questions about every player at once (`GSSimWipeoutWatch`); null without gs-sim, and nothing is seen.
+var _watch: Object = ClassDB.instantiate(&"GSSimWipeoutWatch") if GSSim.has(&"wipeout_watch") else null
 
 ## The ragdoll reaction a knockout at low health gets: a flight, not a fall. This game's own
 ## entry on gs-player-char's stock set, on the server (which picks it) and on the client (which

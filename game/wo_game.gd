@@ -111,6 +111,9 @@ signal prop_shattered(at: Vector3, material: int)
 ## Whether the stage draws its sky and water. A client sets it.
 @export var draw_world: bool = false
 
+## What `GSSimWipeoutWatch.progress` says happened to a player.
+enum Seen { KNOCKED, LANDED, FELL, SENT, CROSSED, FINISHED }
+
 ## The players' after-moves in one gs-sim call.
 var _after := WoAfter.new()
 
@@ -1365,16 +1368,9 @@ func _course_is_over() -> bool:
 	if course_elapsed >= course_limit():
 		return true
 
-	# Everybody across. "Nobody left on the course" is the same thing here: there is no way
-	# off a course but the finish, and a leaver is not on it.
-	for id: StringName in players:
-		var player := players[id] as WoPlayer
-		# Knocked out of the round is off the course too, or a round with an elimination in
-		# it always runs its clock out.
-		if not player.finished and not player.watching:
-			return false
-
-	return not players.is_empty()
+	# Everybody across or knocked out. "Nobody left on the course" is the same thing here: there is no way off a course
+	# but the finish, and a leaver is not on it.
+	return _watch != null and _watch.call(&"all_across", players.values())  # perf-lint: allow dynamic_call the library is optional
 
 
 ## Which course of the round is running, from 1, for the HUD's "Course 2 of 3".
@@ -1784,25 +1780,30 @@ func _disarm(player: WoPlayer) -> void:
 
 
 func _advance_pickups() -> void:
-	if pickups.is_empty():
+	if pickups.is_empty() or _watch == null:
 		return
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
+	var near: PackedInt32Array = _watch.call(&"reached", players.values(), pickups.values(), PICKUP_REACH + 0.7)  # perf-lint: allow dynamic_call the library is optional
 
-		if player.watching or not player.is_alive():
+	if near.is_empty():
+		return
+
+	var ids := pickups.keys()
+	var seats := players.values()
+	var armed := -1
+
+	for i in range(0, near.size(), 2):
+		var pickup_id: int = ids[near[i + 1]]
+
+		if near[i] == armed or not pickups.has(pickup_id):
 			continue
 
-		for pickup_id: int in pickups.keys():
-			var pickup: Dictionary = pickups[pickup_id]
+		var player: WoPlayer = seats[near[i]]
 
-			if player.controller.state.position.distance_to(pickup["at"]) > PICKUP_REACH + 0.7:
-				continue
-
-			if arm(player, pickup["weapon"]):
-				pickups.erase(pickup_id)
-				pickup_taken.emit(pickup_id, player.player_id)
-				break
+		if arm(player, (pickups[pickup_id] as Dictionary)["weapon"]):
+			armed = near[i]
+			pickups.erase(pickup_id)
+			pickup_taken.emit(pickup_id, player.player_id)
 
 
 func _advance_weapons() -> void:
@@ -1908,58 +1909,52 @@ func _advance_grabs(delta: float) -> void:
 
 ## A thrown prop that meets somebody hurts them, by its momentum, and knocks them back.
 func _watch_thrown() -> void:
-	if _thrown.is_empty() or combat == null:
+	if _thrown.is_empty() or combat == null or _watch == null:
 		return
 
-	for instance_id: int in _thrown.keys():
-		var entry: Dictionary = _thrown[instance_id]
+	var ids: Array = _thrown.keys()  # perf-lint: allow untyped_array Dictionary.keys()
+	var bodies: Array[RigidBody3D] = []
+
+	for instance_id: int in ids:
 		var prop := props.get_prop(instance_id)
+		var gone := prop == null or not prop.is_alive() or _tick > int((_thrown[instance_id] as Dictionary)["until"])
+		bodies.append(null if gone else prop.body())
 
-		if prop == null or not prop.is_alive() or _tick > int(entry["until"]):
+		if gone:
 			_thrown.erase(instance_id)
-			continue
 
-		var body := prop.body()
+	var struck: PackedInt32Array = _watch.call(&"struck", players.values(), bodies, config.throw_hurt_speed)  # perf-lint: allow dynamic_call the library is optional
 
-		if body == null:
-			continue
+	for i in range(0, struck.size(), 2):
+		var instance_id: int = ids[struck[i + 1]]
+		_hit_by_thrown(players.values()[struck[i]], props.get_prop(instance_id), StringName(_thrown[instance_id]["by"]))
 
-		var speed := body.linear_velocity.length()
 
-		if speed < config.throw_hurt_speed:
-			continue
+## A prop [param by] threw touches [param player]: hurt and shoved, once in twenty ticks, and never by their own throw.
+func _hit_by_thrown(player: WoPlayer, prop: GSProp, by: StringName) -> void:
+	var id := player.player_id
 
-		for id: StringName in players:
-			var player: WoPlayer = players[id]
+	if id == by or prop == null or not player.is_alive() or int(_thrown_hit.get(id, -1000)) > _tick - 20:
+		return
 
-			if player.watching or not player.is_alive() or id == StringName(entry["by"]):
-				continue
+	_thrown_hit[id] = _tick
+	var velocity := prop.body().linear_velocity
+	var speed := velocity.length()
+	var thrower: WoPlayer = players.get(by)
+	var damage := GSDamage.make(
+		thrower.entity_id if thrower != null else 0, player.entity_id,
+		prop.def.mass * speed * config.throw_damage_per_impulse, null
+	)
+	damage.point = player.controller.state.position + Vector3(0.0, 0.9, 0.0)
+	damage.direction = velocity.normalized()
+	damage.tick = _tick
+	damage.context = {"why": DIED_THROWN}
+	var _applied := combat.apply_damage(damage)
 
-			var middle := player.controller.state.position + Vector3(0.0, 0.9, 0.0)
-
-			if middle.distance_to(body.global_position) > 1.3:
-				continue
-
-			if int(_thrown_hit.get(id, -1000)) > _tick - 20:
-				continue
-
-			_thrown_hit[id] = _tick
-			var thrower: WoPlayer = players.get(StringName(entry["by"]))
-			var damage := GSDamage.make(
-				thrower.entity_id if thrower != null else 0, player.entity_id,
-				prop.def.mass * speed * config.throw_damage_per_impulse, null
-			)
-			damage.point = middle
-			damage.direction = body.linear_velocity.normalized()
-			damage.tick = _tick
-			damage.context = {"why": DIED_THROWN}
-			var _applied := combat.apply_damage(damage)
-
-			var shove := body.linear_velocity
-			shove.y = 0.0
-			player.controller.state.velocity += shove.normalized() * minf(speed * 0.6, 12.0) \
-				+ Vector3.UP * 4.0
-			player.controller.state.mode = GSFpsState.Mode.AIR
+	var shove := velocity
+	shove.y = 0.0
+	player.controller.state.velocity += shove.normalized() * minf(speed * 0.6, 12.0) + Vector3.UP * 4.0
+	player.controller.state.mode = GSFpsState.Mode.AIR
 
 
 func _on_prop_exploded(
@@ -2098,10 +2093,8 @@ const TOY_BLAST_SPEED := 12.0
 func _advance_toys(delta: float) -> void:
 	if stage == null or stage.toys == null or stage.toys.count() == 0:
 		return
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-		_toy_push.add(player)
-	_toy_push.push(stage.toys)
+	if _watch != null:
+		_watch.call(&"push_toys", players.values(), stage.toys)  # perf-lint: allow dynamic_call the library is optional
 	stage.toys.advance(delta)
 
 
@@ -2152,96 +2145,73 @@ func set_tick_rate(rate: int) -> bool:
 ## Falls, checkpoints and the finish: everything about a runner that is the server's to say.
 ## The fall is a height, not a trigger volume: something falling fast crosses a thin trigger between two ticks.
 func _watch_progress() -> void:
-	if stage == null or stage.doc.is_empty():
+	if stage == null or stage.doc.is_empty() or _watch == null:
 		return
 
-	stage.ask_zones(players.values())
-	var water := stage.water_height()
-	var racing := stage.is_course() and phase == Phase.COURSE
-	var seat := -1
+	var flags := (1 if stage.is_course() and phase == Phase.COURSE else 0) | (2 if authoritative else 0) \
+		| (4 if stage.zones_own() else 0)
+	var seats := players.values()
+	var seen: PackedFloat64Array = _watch.call(  # perf-lint: allow dynamic_call the library is optional
+		&"progress", seats, stage, stage.zones_native(), stage.water_height(), flags)
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-		var feet := player.controller.state.position
-		seat += 1
+	for i in range(0, seen.size(), 3):
+		var player: WoPlayer = seats[int(seen[i])]
 
-		# The knock happens inside the player's own tick (see [WoPlayer]); this is where the
-		# server notices one happened, for the numbers.
-		if player.knocks > player.knocks_seen:
-			player.knocks_seen = player.knocks
+		match int(seen[i + 1]):
+			Seen.KNOCKED:
+				_charge_knock(player)
+			Seen.LANDED:
+				var over := seen[i + 2] - config.fall_safe_height
+				if over > 0.0 and config.fall_damage_per_metre > 0.0:
+					var _charged := _hurt_on_course(player, over * config.fall_damage_per_metre, DIED_LANDED, Vector3.ZERO)
+			Seen.FELL:
+				_fell(player)
+			_:
+				# A blow above may have ended the course, or this player's.
+				if phase == Phase.COURSE and not player.finished:
+					_passed(player, int(seen[i + 1]), int(seen[i + 2]))
 
-			if progress != null:
-				progress.on_knocked(id)
 
-			# What the knock costs: on the course, by the authority, once a second at most (a ram holding somebody
-			# against its stop re-throws them every few ticks and killed a pinned stand-in in a second).
-			var hurt_since := _tick - player.knock_hurt_tick
-			if hurt_since >= tick_rate:
-				var amount := player.last_knock_speed * config.knock_damage_per_speed
-				if player.last_knock_struck:
-					amount = maxf(amount, config.strike_damage)
-				if _hurt_on_course(
-						player, amount, DIED_STRUCK if player.last_knock_struck else DIED_KNOCKED,
-						player.last_knock_direction):
-					player.knock_hurt_tick = _tick
-
-		_watch_landing(player, feet)
-
-		if feet.y < water or stage.kills(seat, feet):
-			_fell(player)
-			continue
-
-		if not racing or player.finished or phase != Phase.COURSE:
-			continue
-
-		# A teleport pad moves whoever is on it. The destination is not on a pad, so nobody is sent twice.
-		var sent := stage.sends(seat, feet)
-
-		if not sent.is_empty():
+## A runner reached the zone [param which] of kind [param what] (one of [enum Seen]).
+func _passed(player: WoPlayer, what: int, which: int) -> void:
+	match what:
+		Seen.SENT:
+			# A teleport pad moves whoever is on it. The destination is not on a pad, so nobody is sent twice.
+			var sent := stage.sent_from(which, player.controller.state.position)
+			if sent.is_empty():
+				return
 			player.place_at(sent[0] as Vector3, float(sent[1]))
 
 			# A stand-in carries on from the route point nearest where it was sent; the pad's own is far behind.
 			if player.is_bot:
 				_bot_route[player.player_id] = _route_after(sent[0] as Vector3)
-
-			continue
-
-		var crossed := stage.crosses(seat, feet)
-
-		if crossed > player.checkpoint:
-			player.checkpoint = crossed
-			checkpoint_reached.emit(id, crossed)
+		Seen.CROSSED:
+			player.checkpoint = which
+			checkpoint_reached.emit(player.player_id, which)
 			if config.checkpoint_heals and authoritative and player.health != null:
 				var _healed := player.health.heal(player.health.max_health)
+		Seen.FINISHED:
+			# A covered seat is not counted across: its client cannot see or move, so a carrier
+			# that took it over the line would give it a place (and points) it did not race for.
+			if can_be_harmed(player.player_id):
+				_finish(player)
 
-		# A covered seat is not counted across: its client cannot see or move, so a carrier
-		# that took it over the line would give it a place (and points) it did not race for.
-		if stage.finishes(seat, feet) and can_be_harmed(player.player_id):
-			_finish(player)
 
+## What a knock costs: on the course, by the authority, once a second at most (a ram holding somebody against its stop
+## re-throws them every few ticks and killed a pinned stand-in in a second).
+func _charge_knock(player: WoPlayer) -> void:
+	if progress != null:
+		progress.on_knocked(player.player_id)
 
-## Hard landings: the height a player fell from before their feet found a deck, past
-## [member WoConfig.fall_safe_height], costs [member WoConfig.fall_damage_per_metre] a metre. The peak
-## is kept while in the air and forgotten on a fall into the water, which has its own rule.
-func _watch_landing(player: WoPlayer, feet: Vector3) -> void:
-	if not authoritative or player.controller == null:
+	if _tick - player.knock_hurt_tick < tick_rate:
 		return
 
-	var airborne := player.controller.state.mode != GSFpsState.Mode.GROUND
-
-	if airborne:
-		player.air_peak = maxf(player.air_peak, feet.y)
-		return
-
-	if player.air_peak == -INF:
-		return
-
-	var dropped := player.air_peak - feet.y
-	player.air_peak = -INF
-	var over := dropped - config.fall_safe_height
-
-	if over > 0.0 and config.fall_damage_per_metre > 0.0 and feet.y >= stage.water_height():
-		var _charged := _hurt_on_course(player, over * config.fall_damage_per_metre, DIED_LANDED, Vector3.ZERO)
+	var amount := player.last_knock_speed * config.knock_damage_per_speed
+	if player.last_knock_struck:
+		amount = maxf(amount, config.strike_damage)
+	if _hurt_on_course(
+			player, amount, DIED_STRUCK if player.last_knock_struck else DIED_KNOCKED, player.last_knock_direction):
+		player.knock_hurt_tick = _tick
 
 
 func _finish(player: WoPlayer) -> void:

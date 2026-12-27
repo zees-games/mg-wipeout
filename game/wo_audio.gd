@@ -1,5 +1,6 @@
 extends "wo_audio_synth.gd"
 
+const WoCourseDeck := preload("wo_course_deck.gd")
 const WoPlayer := preload("wo_player.gd")
 const WoAmbience := preload("wo_ambience.gd")
 const WoCourse := preload("wo_course.gd")
@@ -448,161 +449,38 @@ func deny() -> bool:
 	return play_flat(UI_DENY)
 
 
-# Derived once a frame from the course, never sent: where an arm is at any moment is a formula the client already
-# evaluates to draw it, so "an arm just went past you" is that formula at this frame's time against the last frame's.
-# Only machines near the ears are asked; the catalogue's reach would cull the rest.
+# Derived once a frame from the course, never sent (gs-sim's `GSSimWipeoutMachines`): "an arm just went past you" is
+# the arm's own formula at this frame's time against the last frame's.
 
-## How near the ears a machine has to be for this frame to ask it anything, in metres.
-const MACHINE_EARSHOT := 30.0
+## The sound of each kind the native scan names, by its number.
+const MACHINE_SOUNDS: Array[StringName] = [MACHINE_WHOOSH, MACHINE_RAM, MACHINE_TILE, MACHINE_FALL]
 
-## How far outside an arm's own length it is still heard sweeping past, in metres.
-const WHOOSH_REACH := 7.0
-
-## The course time [method present_machinery] last looked at, or a negative before the first.
-var _machine_seconds: float = -1.0
+var _machines: Object = ClassDB.instantiate(&"GSSimWipeoutMachines") if GSSim.has(&"wipeout_machines") else null
 
 
 ## Plays what the machines did between the last frame and [param seconds], heard from [param listener]; returns the
-## count. A jump in time (new stage, reconnect, pause: over 0.25 s) is not a sweep, or every arm would be heard
-## passing at once; that frame only remembers the time.
+## count. A jump in time (new stage, reconnect, pause: over 0.25 s) is not a sweep: that frame only remembers the time.
 func present_machinery(course: Node, seconds: float, listener: Vector3) -> int:
-	var before := _machine_seconds
-	_machine_seconds = seconds
-
-	if course == null or manager == null or before < 0.0 or seconds <= before or seconds - before > 0.25:
+	if _machines == null:
 		return 0
 
+	var asked := course != null and manager != null
+	var deck: WoCourseDeck = course.native_deck() if asked else null
+	var heard: PackedVector4Array = _machines.hear(
+		course.hazards_native() if asked else null, deck.table if deck != null else null, seconds, listener)
 	var started := 0
-	var pieces: Array = course.get(&"pieces")
 
-	for piece: Dictionary in pieces:
-		var spec: Dictionary = piece.get("spec", {})
-
-		match str(piece.get("kind", "")):
-			"spinner":
-				started += _hear_spinner(piece, spec, before, seconds, listener)
-			"pendulum":
-				started += _hear_pendulum(spec, before, seconds, listener)
-			"pusher":
-				started += _hear_pusher(spec, before, seconds, listener)
-			"tiles":
-				started += _hear_tiles(piece, spec, before, seconds, listener)
-			"fall":
-				started += _hear_fall(piece, spec, before, seconds, listener)
+	for event in heard:
+		if play_at_point(MACHINE_SOUNDS[int(event.w)], Vector3(event.x, event.y, event.z)):
+			started += 1
 
 	return started
 
 
 ## Forgets the last frame's time, so the next one is a first frame. For a new stage.
 func reset_machinery() -> void:
-	_machine_seconds = -1.0
-
-
-## An arm crossing the listener's bearing from the hub, on the side the listener is.
-func _hear_spinner(piece: Dictionary, spec: Dictionary, before: float, now: float, listener: Vector3) -> int:
-	var root: Node3D = piece.get("node")
-	if root == null:
-		return 0
-
-	var length := float(spec["arm_length"])
-	var hub := root.transform * Vector3(0.0, float(spec.get("arm_height", 1.0)), 0.0)
-	var to := listener - hub
-	to.y = 0.0
-
-	if to.length() > length + WHOOSH_REACH or to.length() < 0.01:
-		return 0
-
-	var count := maxi(int(spec.get("arms", 1)), 1)
-	var started := 0
-
-	for arm in range(count):
-		var offset := TAU * float(arm) / float(count)
-		var was := _arm_direction(root, spec, before, offset)
-		var is_now := _arm_direction(root, spec, now, offset)
-
-		# Which side of the bearing, as a bool and not `signf`: an arm exactly on the bearing
-		# is a zero, and `signf(0)` differs from both signs, so a frame starting there was a
-		# pass that had not happened.
-		if (was.cross(to).y > 0.0) != (is_now.cross(to).y > 0.0) and is_now.dot(to) > 0.0:
-			var at := hub + to.normalized() * minf(to.length(), length)
-			if play_at_point(MACHINE_WHOOSH, at):
-				started += 1
-
-	return started
-
-
-static func _arm_direction(root: Node3D, spec: Dictionary, t: float, offset: float) -> Vector3:
-	var heading := Basis(Vector3.UP, WoCourse.spinner_angle(spec, t) + offset) * Vector3.RIGHT
-	var out := root.transform.basis * heading
-	out.y = 0.0
-	return out.normalized()
-
-
-## A hammer through the bottom of its swing, which is where it is fastest and lowest.
-func _hear_pendulum(spec: Dictionary, before: float, now: float, listener: Vector3) -> int:
-	var frame := Transform3D(Basis(Vector3.UP, deg_to_rad(float(spec.get("yaw", 0.0)))), spec["pivot"])
-	var bottom := frame * Vector3(0.0, -float(spec["length"]), 0.0)
-
-	if bottom.distance_to(listener) > MACHINE_EARSHOT:
-		return 0
-
-	# A bool side, not `signf`, for the spinner's reason: a frame landing exactly on the
-	# bottom (angle 0) made two crossings out of one, into 0 and out of it.
-	if (WoCourse.pendulum_angle(spec, before) >= 0.0) == (WoCourse.pendulum_angle(spec, now) >= 0.0):
-		return 0
-
-	return 1 if play_at_point(MACHINE_WHOOSH, bottom) else 0
-
-
-## A ram arriving at full reach: the moment it would hit somebody, and the one to hear coming.
-func _hear_pusher(spec: Dictionary, before: float, now: float, listener: Vector3) -> int:
-	if WoCourse.pusher_extension(spec, before) >= 0.999 or WoCourse.pusher_extension(spec, now) < 0.999:
-		return 0
-
-	var at := WoCourse.pusher_transform(spec, now).origin
-
-	if at.distance_to(listener) > MACHINE_EARSHOT:
-		return 0
-
-	return 1 if play_at_point(MACHINE_RAM, at) else 0
-
-
-## A tile starting its warning: the rattle that goes with the red, from that tile.
-func _hear_tiles(piece: Dictionary, spec: Dictionary, before: float, now: float, listener: Vector3) -> int:
-	var root: Node3D = piece.get("node")
-	if root == null or root.global_position.distance_to(listener) > MACHINE_EARSHOT + 10.0:
-		return 0
-
-	var started := 0
-	var index := 0
-
-	for child in root.get_children():
-		var tile := child as Node3D
-		if tile == null:
-			continue
-
-		if WoCourse.tile_warning(spec, index, before) <= 0.0 and WoCourse.tile_warning(spec, index, now) > 0.0:
-			var at := root.transform * (tile.get_meta(&"rest", Vector3.ZERO) as Vector3)
-			if at.distance_to(listener) <= MACHINE_EARSHOT and play_at_point(MACHINE_TILE, at):
-				started += 1
-
-		index += 1
-
-	return started
-
-
-## A curtain starting to fall: the rush of the sluice opening, from where it lands.
-func _hear_fall(piece: Dictionary, spec: Dictionary, before: float, now: float, listener: Vector3) -> int:
-	if WoCourse.fall_on(spec, before) or not WoCourse.fall_on(spec, now):
-		return 0
-
-	var root: Node3D = piece.get("node")
-	var at: Vector3 = root.transform.origin if root != null else spec["at"]
-
-	if at.distance_to(listener) > MACHINE_EARSHOT:
-		return 0
-
-	return 1 if play_at_point(MACHINE_FALL, at) else 0
+	if _machines != null:
+		_machines.reset()
 
 
 ## Baked under the id and path a real file would have (a real `.ogg` still wins); the synthesis is in wo_audio_synth.gd.
