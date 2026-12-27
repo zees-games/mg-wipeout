@@ -1,0 +1,19 @@
+# gd-native-strict
+# Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
+game/wo_after.gd::ready::unported_gdscript	6
+game/wo_after.gd::run::unported_gdscript	11
+game/wo_after.gd::step_roster::unported_gdscript	17
+game/wo_audio.gd::_gear_of::unported_gdscript	2
+game/wo_catalogue.gd::holds::unported_gdscript	2
+game/wo_client.gd::_adopt::unported_gdscript	23
+game/wo_client_view.gd::_release_held::unported_gdscript	4
+game/wo_client_view.gd::_suspend_input::unported_gdscript	6
+game/wo_course_base.gd::io_spawns::unported_gdscript	13
+game/wo_game.gd::_lay_out_course::unported_gdscript	23
+game/wo_game_state.gd::_start_map_ready::unported_gdscript	1
+game/wo_game_state.gd::_take_start_map::unported_gdscript	4
+game/wo_game_state.gd::asked_changes::unported_gdscript	5
+game/wo_game_state.gd::asked_start_map::unported_gdscript	2
+game/wo_player.gd::_after_tick_script::unported_gdscript	52
+game/wo_player.gd::held_id::unported_gdscript	5
+game/wo_spawn_edit.gd::_list::unported_gdscript	7
