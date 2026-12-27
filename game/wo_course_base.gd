@@ -52,6 +52,8 @@ var gate_closed: bool = false:
 		_place_gate()
 
 var _ladders: Array[AABB] = []
+## [member _ladders] and the io world's together.
+var _all_ladders: Array[AABB] = []
 
 ## A one-life course (`doc["instant"]`): no start pen, the round starts at once. It keeps the finish arch,
 ## which an imported level's finish box otherwise leaves invisible.
@@ -147,6 +149,7 @@ func clear(keep_toys: bool = false) -> void:
 	drop_native_deck()
 	io = null
 	_ladders = []
+	_all_ladders = []
 	_by_collider.clear()
 	_screens.clear()
 	_flags.clear()
@@ -887,9 +890,11 @@ func ladder_boxes() -> Array[AABB]:
 		if _ladders.is_empty():
 			return io.world.ladder_boxes()
 
-		var all: Array[AABB] = _ladders.duplicate()
-		all.append_array(io.world.ladder_boxes())
-		return all
+		# Refilled rather than kept: a ladder of the map may ride a mover.
+		_all_ladders.clear()
+		_all_ladders.append_array(_ladders)
+		_all_ladders.append_array(io.world.ladder_boxes())
+		return _all_ladders
 
 	return _ladders
 

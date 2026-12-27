@@ -5,6 +5,7 @@ const WoEvents := preload("wo_events.gd")
 const WoNetCommand := preload("wo_net_command.gd")
 const WoNetLink := preload("wo_net_link.gd")
 const WoPlayerNet := preload("wo_player_net.gd")
+const WoSeatWire := preload("wo_seat_wire.gd")
 const WoPropNet := preload("wo_prop_net.gd")
 const WoRequest := preload("wo_request.gd")
 const WoWeaponNet := preload("wo_weapon_net.gd")
@@ -756,40 +757,12 @@ func ensure_game_ticked(tick: int) -> void:
 
 	_game_ticked_for = tick
 
-	for session_id in _behaviours:
-		var behaviour: WoPlayerNet = _behaviours[session_id]
-
-		# Only what a peer sent. A bot has no peer and is driven by the game itself, and an
-		# empty command applied over the top of that would stand it still.
-		if behaviour.player != null and behaviour.identity != null \
-				and behaviour.identity.owner_peer_id > 0:
-			behaviour.player.controller.apply_command(behaviour.last_move.duplicate_command())
-			behaviour.player.wanted_slot = behaviour.last_slot
-			behaviour.player.wants_grab = behaviour.last_grab
-
+	WoSeatWire.commands(_behaviours)
 	game.tick_once(tick)
 
 	# After the world moved everything, before the snapshot is built: a body pulled before the physics step would
 	# replicate where it was last tick, correct data at the wrong instant.
-	# Checked for life: a freed body's behaviour is not removed from gs-net's registry.
-	for net_id in _bodies.keys():
-		var behaviour: Variant = _bodies[net_id]
-
-		if not is_instance_valid(behaviour):
-			_bodies.erase(net_id)
-			continue
-
-		# Out of the tree but not yet freed is the ordinary state for the rest of a frame in
-		# which a round was re-laid, and a behaviour in it has nothing to say.
-		if not (behaviour as Node).is_inside_tree():
-			continue
-
-		(behaviour as GSNetBehaviour).call(&"pull")
-
-	# The toys where the physics left them, before the snapshot.
-	for behaviour: WoToyNet in _toy_nets:
-		if is_instance_valid(behaviour):
-			behaviour.pull()
+	WoSeatWire.pull_world(_behaviours, _bodies, _toy_nets)
 
 
 func client_tick(tick: int, command: GSFpsCommand, slot: int = 0, grab: bool = false) -> void:

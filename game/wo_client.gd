@@ -844,36 +844,27 @@ func _drive_offline(_delta: float) -> void:
 	_drive_view_model(pending)
 
 
-## Puts this game's three buttons and the slot onto a command.
-func _stamp(command: GSFpsCommand) -> void:
-	if command == null:
-		return
+## gs-sim's client frame ([code]GSSimWipeoutView[/code]), and the two commands the drawn gun is given in turn: it
+## compares the one it gets with the one before.
+var _frame: Object = ClassDB.instantiate(&"GSSimWipeoutView") if GSSim.has(&"wipeout_view") else null
+var _gun_command := GSWeaponCommand.new()
+var _gun_command_last := GSWeaponCommand.new()
 
-	command.set_button(WoNetCommand.BUTTON_FIRE, _fire_held())
-	command.set_button(WoNetCommand.BUTTON_ALT, _alt)
-	command.set_button(WoNetCommand.BUTTON_RELOAD, _reloading)
+
+## Puts this game's three buttons onto a command.
+func _stamp(command: GSFpsCommand) -> void:
+	if _frame != null:
+		_frame.call(&"stamp", command, _fire_held(), _alt, _reloading)  # perf-lint: allow dynamic_call the library is optional
 
 
 func _drive_view_model(command: GSFpsCommand) -> void:
-	if weapons == null or player == null:
+	if weapons == null or player == null or _frame == null:
 		return
 
-	var weapon_command := GSWeaponCommand.new()
-
-	if command != null:
-		weapon_command.set_button(
-			GSWeaponCommand.BUTTON_ATTACK, command.is_pressed(WoNetCommand.BUTTON_FIRE)
-		)
-		weapon_command.set_button(
-			GSWeaponCommand.BUTTON_ALT, command.is_pressed(WoNetCommand.BUTTON_ALT)
-		)
-		weapon_command.set_button(
-			GSWeaponCommand.BUTTON_RELOAD, command.is_pressed(WoNetCommand.BUTTON_RELOAD)
-		)
-		weapon_command.yaw = command.yaw
-		weapon_command.pitch = command.pitch
-
-	weapon_command.slot = _slot
+	var weapon_command := _gun_command_last
+	_gun_command_last = _gun_command
+	_gun_command = weapon_command
+	_frame.call(&"gun", command, weapon_command, _slot)  # perf-lint: allow dynamic_call the library is optional
 
 	var _outcome := weapons.simulate_tick(weapon_command, game.round_number * 100000 + Engine.get_physics_frames())
 
@@ -988,39 +979,14 @@ func _process(delta: float) -> void:
 
 	# Drawn every FRAME from the controller's interpolated view, not once per tick: stepping physics at one rate and
 	# drawing at another advances the camera in bursts, which reads as jitter with every simulated number correct.
-	var state := player.controller.state
-	var pitch := deg_to_rad(state.pitch)
-	var yaw := deg_to_rad(state.yaw)
+	# The weapon's punch is added there, never to the command: the shot already went where the command pointed.
+	if _frame != null:
+		var rig: Node3D = _arm if _arm != null and is_instance_valid(_arm) else camera
+		var punch: Vector2 = weapons.view_punch() if weapons != null else Vector2.ZERO
+		var eye: PackedFloat64Array = _frame.call(&"eye", rig, player, punch, _rig_height)  # perf-lint: allow dynamic_call the library is optional
 
-	var rig: Node3D = camera
-
-	if _arm != null and is_instance_valid(_arm):
-		rig = _arm
-
-	# The camera's half of the weapon's recoil. Added here rather than by the weapon,
-	# because this line writes the angles from scratch every frame and would undo it; and
-	# only here, never to the command — the shot already went where the command pointed.
-	if weapons != null:
-		var punch := weapons.view_punch()
-		pitch += deg_to_rad(punch.x)
-		yaw += deg_to_rad(punch.y)
-
-	rig.rotation = Vector3(pitch, yaw, 0.0)
-
-	# And the position from between the last two ticks: the node only moves on a tick, so the camera advanced in
-	# steps. `render_state` blends the last two by the engine's physics fraction. Written globally, because the tick
-	# writes the node and prediction reads it back.
-	var drawn := player.controller.render_state()
-	rig.global_position = drawn.position + Vector3(0.0, _rig_height, 0.0)
-
-	if weapons != null:
-		var speed := Vector2(state.velocity.x, state.velocity.z).length()
-		weapons.drive_view(
-			Vector2(state.yaw, state.pitch),
-			speed,
-			state.mode != GSFpsState.Mode.AIR,
-			state.crouch_fraction > 0.5
-		)
+		if weapons != null and not eye.is_empty():
+			weapons.drive_view(Vector2(eye[0], eye[1]), eye[2], eye[3] > 0.0, eye[4] > 0.0)
 
 	_present_effects(delta)
 
@@ -1050,11 +1016,8 @@ func _pose_stage() -> void:
 ## What a frame on a course adds: the countdown's beeps, the shake of a knock, the spin of a
 ## weapon on the floor.
 func _present_course(delta: float) -> void:
-	for pickup_id: int in _pickup_nodes:
-		var holder: Node3D = _pickup_nodes[pickup_id]
-
-		if is_instance_valid(holder):
-			holder.rotate_y(delta * 1.6)
+	if _frame != null and not _pickup_nodes.is_empty():
+		_frame.call(&"spin", _pickup_nodes, delta)  # perf-lint: allow dynamic_call the library is optional
 
 	if game == null:
 		return

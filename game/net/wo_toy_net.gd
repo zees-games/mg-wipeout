@@ -1,5 +1,7 @@
 extends GSNetBehaviour
 
+const WoSeatWire := preload("wo_seat_wire.gd")
+
 ## One of the stage's toys on the wire (gs-props' [GSPropBody]): its moving part, whether it is on, and a use count.
 ## The server's physics, never predicted; the client's toy is frozen and posed from these. Paired by index, and
 ## registered before the stage is built, as a snapshot is read no further than its first unknown entity.
@@ -20,22 +22,9 @@ func _register_net_vars() -> void:
 	replicate(&"net_count", GSNetVar.Type.UINT).bits(8)
 
 
-## Authority only: the toy's state into the replicated fields.
+## Authority only: where the body is, onto the replicated fields. Each tick the bridge does it for all of them.
 func pull() -> void:
-	# Out of the tree is a stage rebuilt inside the netcode's own tick: the manager is still
-	# walking the list it took before, and a toy taken out has no transform to give.
-	if toy == null or not is_instance_valid(toy) or not toy.is_inside_tree():
-		return
-	var at := toy.state_transform()
-	net_position = at.origin
-	net_rotation = at.basis.get_rotation_quaternion()
-	net_on = toy.on
-	net_count = toy.count
-
-
-func _net_simulate(_tick: int, _delta: float) -> void:
-	if identity != null and identity.is_authoritative:
-		pull()
+	WoSeatWire.pull_body(self)
 
 
 func _net_state_applied(_tick: int) -> void:

@@ -1800,6 +1800,15 @@ func _advance_pickups() -> void:
 			pickup_taken.emit(pickup_id, player.player_id)
 
 
+## A player's movement command as a weapon command: fire, alt-fire and reload are the movement command's three spare
+## buttons; the slot is this game's own input message.
+func weapon_command_for(player: WoPlayer) -> GSWeaponCommand:
+	if _hands != null:
+		_hands.call(&"command", player)  # perf-lint: allow dynamic_call the library is optional
+
+	return player.weapon_command
+
+
 func _advance_weapons() -> void:
 	if combat == null or not (phase == Phase.FINALE or _io_gun_phase()):
 		return
@@ -1870,6 +1879,7 @@ func _use_hand(player: WoPlayer, what: int) -> void:
 				_thrown[thrown.instance_id] = {"by": player.player_id, "until": _tick + int(config.thrown_seconds * tick_rate)}
 
 
+## A thrown prop that meets somebody hurts them, by its momentum, and knocks them back.
 func _watch_thrown() -> void:
 	if _thrown.is_empty() or combat == null or _watch == null:
 		return
