@@ -1312,30 +1312,6 @@ func _set_phase(to: int) -> void:
 	GSLog.debug(CHANNEL, "the round changed phase", {"phase": Phase.keys()[to]})
 
 
-## The clock, and every decision it makes.
-func _advance_phase(delta: float) -> void:
-	if phase == Phase.IDLE:
-		return
-
-	phase_elapsed += delta
-
-	match phase:
-		Phase.COUNTDOWN:
-			if phase_elapsed >= countdown_length():
-				course_elapsed = 0.0
-				_set_phase(Phase.COURSE)
-		Phase.COURSE:
-			course_elapsed += delta
-
-			if _course_is_over():
-				_close_course()
-		Phase.HANDOVER:
-			if phase_elapsed >= config.handover_seconds:
-				_begin_finale()
-		Phase.FINALE:
-			_check_finale()
-
-
 ## The course's own clock: the document's, under the server's ceiling.
 ## [method course_limit] for a document not yet built, for drawing its weather.
 func course_limit_for(doc: Dictionary) -> float:
@@ -1348,13 +1324,12 @@ func course_limit() -> float:
 	return minf(asked, config.course_seconds) if asked > 0.0 else config.course_seconds
 
 
-func _course_is_over() -> bool:
-	if course_elapsed >= course_limit():
-		return true
+## The phase clock and the round check, which run every tick, are gs-sim's.
+static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
 
-	# Everybody across or knocked out. "Nobody left on the course" is the same thing here: there is no way off a course
-	# but the finish, and a leaver is not on it.
-	return _watch != null and _watch.call(&"all_across", players.values())  # perf-lint: allow dynamic_call the library is optional
+
+func _course_is_over() -> bool:
+	return _clock != null and _clock.course_is_over(self, _watch)
 
 
 ## Which course of the round is running, from 1, for the HUD's "Course 2 of 3".
@@ -1550,41 +1525,6 @@ func _begin_finale() -> void:
 
 		if player.health != null and not player.watching:
 			player.health.invulnerable = false
-
-
-## Last side standing, or the clock.
-func _check_finale() -> void:
-	if _watch == null:
-		return
-
-	var standing: Dictionary = _watch.up_by_side(players.values(), sides)
-
-	if standing.size() == 1:
-		var side: int = standing.keys()[0]
-		_decide(side, "%s won the final death" % side_name(side))
-		return
-
-	if standing.is_empty():
-		_decide(0, "nobody survived the final death")
-		return
-
-	if phase_elapsed >= config.finale_seconds:
-		# The clock: the side with the most people up wins; a tie is a draw. Health would
-		# break more ties and would also reward hiding, which is the one thing the clock is
-		# there to stop.
-		var best := 0
-		var best_count := 0
-		var tied := false
-
-		for side: int in standing:
-			if int(standing[side]) > best_count:
-				best_count = int(standing[side])
-				best = side
-				tied = false
-			elif int(standing[side]) == best_count:
-				tied = true
-
-		_decide(0 if tied else best, "time" if tied else "%s outlasted everybody" % side_name(best))
 
 
 func _drop_props(sides_in: int, stream: GSRandomStream) -> void:
@@ -1996,7 +1936,8 @@ func _step(delta: float) -> void:
 				body.simulate(_tick, delta)
 		return
 
-	_advance_phase(delta)
+	if _clock != null:
+		_clock.wipeout(self, delta, _watch)
 
 	if authoritative:
 		_advance_flashlights()
