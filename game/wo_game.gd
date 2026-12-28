@@ -138,6 +138,8 @@ var view_rules: GSPlayerViewRules = GSPlayerViewRules.new()
 var mobile_rules: GSMobileRules = GSMobileRules.new()
 ## The ambience cvars (`wo_ambient*`): bound by the module (REPLICATED), followed by a client through its link.
 var ambient_rules: GSAmbienceRules = WoAmbience.make_rules()
+## sv_time_of_day, sv_time_cycle_sec and sv_light_level: the server binds them, the client's weather node draws them.
+var sky_rules := GSSkyRules.new()
 
 ## Aim-down-sights numbers (`zee_ads_rules`, REPLICATED): the server's cfg over the shipped defaults, handed to every weapon
 ## rig. Bound by the module and followed by a client. Nothing sets the aim bit yet.

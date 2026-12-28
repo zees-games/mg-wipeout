@@ -496,7 +496,7 @@ func _pointer_ours() -> bool:
 ## strike drawn on its tick) and, once, the weapon views warmed under the cover.
 func _dress_camera() -> void:
 	if weather == null and game != null:
-		weather = WoWeatherView.new()
+		weather = WoWeatherView.new(game.sky_rules)
 		weather.name = "Weather"
 		weather.stage = game.stage
 		weather.camera = camera
