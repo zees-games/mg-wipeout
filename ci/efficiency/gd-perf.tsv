@@ -201,7 +201,6 @@ game/wo_client.gd::_start_remote_workbench::alloc	1
 game/wo_client.gd::_start_remote_workbench::string_build	1
 game/wo_client.gd::_watched_through_eyes::alloc	1
 game/wo_client.gd::describe::untyped_array	1
-game/wo_client_flashlight.gd::_present_flashlights::alloc	2
 game/wo_client_hear.gd::_break::singleton_lookup	1
 game/wo_client_hear.gd::_hear_the_world::dynamic_call	3
 game/wo_client_view.gd::<members>::untyped_array	3

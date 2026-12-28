@@ -4,6 +4,8 @@ extends "wo_client_view.gd"
 ## The light on the eye and the others' beams.
 var flash: GSFlashlight = null
 var flash_crowd: GSFlashlightCrowd = null
+## gs-sim's `GSSimRoundFrame`, for the pass over everybody's beam. Null without gs-sim.
+var _lamps: RefCounted = null
 var _flash_msec := -100000
 var _flash_retain := 0.0
 
@@ -57,13 +59,13 @@ func _present_flashlights(delta: float) -> void:
 
 	flash_crowd.set_viewer(camera.global_position)
 
-	for key: Variant in game.players:
-		var other: WoPlayer = game.players[key]
-		var shown := allowed and other.flashlight and other.is_alive() and not other.watching \
-			and (other != player or not own_eye)
-		flash_crowd.set_lit(key, shown)
-		if shown:
-			flash_crowd.place(key, other.eye_position(), other.aim_direction())
+	if _lamps == null:
+		_lamps = GSNativeHooks.make(&"GSSimRoundFrame", "nobody else's flashlight is drawn")
+		if _lamps != null:
+			# Flags 1 is WATCHERS (a watcher shines nothing); eyes are standing and crouched.
+			_lamps.setup(1, Vector2(WoPlayer.EYE_HEIGHT, WoPlayer.EYE_HEIGHT), 0.0, 1, PackedColorArray(), Color.WHITE, {})
+	if _lamps != null:
+		_lamps.lights(game.players, player, own_eye, allowed, flash_crowd)
 
 	_flash_retain -= delta
 	if _flash_retain <= 0.0:
