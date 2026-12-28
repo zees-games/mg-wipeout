@@ -2211,10 +2211,7 @@ func _drive_bots() -> void:
 	racer.mistakes = config.bot_mistakes
 	var mode := 0 if phase == Phase.IDLE or phase == Phase.COUNTDOWN else (2 if phase == Phase.FINALE else 1)
 
-	for player: WoPlayer in runners.run(self, mode):
-		var command := player.controller.current_command
-		_bot_run_io(player, command)
-		player.controller.apply_command(command)
+	_drive_io(runners.run(self, mode))
 
 
 ## The stock death reactions plus this game's [constant FLING]. One list for both ends.

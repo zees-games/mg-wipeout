@@ -24,16 +24,19 @@ var runners := Runners.new()
 var _io_bot: WoIoBot = null
 
 
-## A stand-in on a course that is a map's own world: along the navigation mesh to the finish ([WoIoBot]).
-func _bot_run_io(player: WoPlayer, command: GSFpsCommand) -> void:
-	if stage.io == null or stage.io.world == null:
+## The stand-ins [member runners] left to the course's own world: along the navigation mesh to the finish ([WoIoBot]).
+func _drive_io(walkers: Array) -> void:
+	if walkers.is_empty():
 		return
 
-	if _io_bot == null or _io_bot.source != stage.io:
+	# without a world yet they stand: `run` still applies their commands
+	var io: Object = stage.io if stage.io != null and stage.io.world != null else null
+	if _io_bot == null or _io_bot.source != io:
 		if _io_bot != null:
 			_io_bot.clear()
-		var tunables := player.controller.tunables
 		_io_bot = WoIoBot.new()
+	if io != null and _io_bot.source == null:
+		var tunables: GSFpsTunables = walkers[0].controller.tunables
 		stage.io.touch_doors = true
 		# Crouch height, not stand: a stand-height bake drops wo_lego_course's low first leg. Radius 0.35, not the hull's
 		# 0.4064: GSBotNav rounds it up to whole 0.175 m cells (0.525 m, a 1.05 m door), which loses labo's buttons.
@@ -42,8 +45,7 @@ func _bot_run_io(player: WoPlayer, command: GSFpsCommand) -> void:
 			"height": tunables.crouch_height if tunables != null else 1.372, "climb": 0.42}, stage.io.links(),
 			stage.doc.get("io_route", []))
 
-	_io_bot.steer(player.controller.state.position, player.controller.state.mode == GSFpsState.Mode.GROUND,
-		_tick, player.player_id, command)
+	_io_bot.run(walkers, _tick)
 
 
 ## Everybody still racing or home, in race order: the finished by place, then by checkpoint,

@@ -71,8 +71,7 @@ func _course(doc: Dictionary, id: StringName, plan: Dictionary) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--route=") and game._io_bot != null:
 			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(a.substr(8)))
-			game._io_bot._route = parsed if parsed is Array else []
-			game._io_bot._route_at = 0
+			game._io_bot.set_route(parsed if parsed is Array else [])
 	var started := Time.get_ticks_msec()
 	var waited := 0.0
 	while game._io_bot != null and not game._io_bot.is_ready() and waited < BAKE_WAIT:
@@ -123,7 +122,7 @@ func _course(doc: Dictionary, id: StringName, plan: Dictionary) -> void:
 			if OS.get_cmdline_user_args().has("--points"):
 				print("      path %s" % [Array(tail).slice(0, 6)])
 		if follow > 0 and i % follow == 0:
-			print("    f t=%.2f at (%.2f, %.2f, %.2f) falls=%d route %d/%d" % [i * TICK, at.x, at.y, at.z, bot.falls, game._io_bot.route_done, game._io_bot._route.size()])
+			print("    f t=%.2f at (%.2f, %.2f, %.2f) falls=%d route %d/%d" % [i * TICK, at.x, at.y, at.z, bot.falls, game._io_bot.describe()["route"], game._io_bot.describe()["route_size"]])
 		if tracing and at.distance_to(last) > 3.0:
 			print("    jump t=%.2f %s -> %s finished=%s watching=%s phase=%s" % [i * TICK, last, at, bot.finished, bot.watching, game.phase])
 		last = at
@@ -157,9 +156,10 @@ func _verdict(game: WoGame, bot: WoPlayer, plan: Dictionary, finish: AABB, trave
 	print("  fired %d, taken %d  %s" % [fired, taken, game._io_bot.describe()])
 	_check(fired == int(plan.get("fired", 0)) and taken == int(plan.get("taken", 0)), "it fired %d buttons or triggers and took %d teleports" % [plan.get("fired", 0), plan.get("taken", 0)],
 		"fired %d, taken %d" % [fired, taken])
-	var route_done: int = game._io_bot.route_done
-	_check(route_done == int(plan.get("route", 0)) and game._io_bot.route_skipped == 0, "it walked %d scripted route steps, none given up" % int(plan.get("route", 0)),
-		"done %d, given up %d" % [route_done, game._io_bot.route_skipped])
+	var walked: Dictionary = game._io_bot.describe()
+	var route_done: int = walked["route"]
+	_check(route_done == int(plan.get("route", 0)) and walked["route_skipped"] == 0, "it walked %d scripted route steps, none given up" % int(plan.get("route", 0)),
+		"done %d, given up %d" % [route_done, walked["route_skipped"]])
 	_check(not bot.finished or finished_at < limit, "inside %d seconds" % int(limit), "%.1f s" % finished_at)
 
 
