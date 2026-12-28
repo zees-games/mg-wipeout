@@ -1,6 +1,5 @@
 extends GSNetBehaviour
 
-const WoNetCommand := preload("wo_net_command.gd")
 const WoPlayer := preload("../wo_player.gd")
 const WoSeatWire := preload("wo_seat_wire.gd")
 
@@ -78,6 +77,10 @@ var _seen_warp: int = -1
 ## negative. One integer per watched player, which is what lets `ZeeWeaponNet` keep none.
 var _seen_fire_seq: int = 0
 
+## Both halves of a tick, a peer's command and the step, in gs-sim. The server and the predictor call it directly; the two
+## methods below are for a script that calls or extends them.
+var _work: RefCounted = WoSeatWire.work()
+
 ## Retained, not cleared: a player whose packet was lost keeps moving in a straight line
 ## rather than stopping dead. The controller says the same of its own command.
 var last_move: GSFpsCommand = GSFpsCommand.new()
@@ -92,6 +95,8 @@ var last_state_tick: int = -1
 
 
 func _register_net_vars() -> void:
+	use_net_work(_work, "wo_player_net.gd")
+
 	for spec in GSFpsNetSync.state_specs():
 		var declaration := replicate(spec["property"], GSNetVar.Type[spec["type"]])
 
@@ -140,36 +145,16 @@ func _register_net_vars() -> void:
 
 
 func _net_apply_input(input: GSNetInput, _tick: int) -> void:
-	var command := input as WoNetCommand
-
-	if command != null:
-		last_move = command.move
-		last_slot = command.slot
-		last_grab = command.grab
-
-		if player != null:
-			player.wanted_slot = command.slot
-			player.wants_grab = command.grab
+	if _work != null:
+		_work.apply_input(self, input)
 
 
 ## On the authority the whole game ticks as one (players move, then platforms are stepped, then what landed on what is
 ## decided), so the first behaviour through drives the world. A predicting client simulates its one predicted player;
 ## everything else is somebody else's answer.
 func _net_simulate(tick: int, delta: float) -> void:
-	if player == null:
-		return
-
-	if identity != null and identity.is_authoritative:
-		# The bridge pulls every behaviour itself, once the world has ticked.
-		if bridge != null:
-			bridge.ensure_game_ticked(tick)
-	else:
-		# The prediction: the controller's own tick, which poses the course at this tick
-		# first and lets it act on the player after (see [WoController]) — the same three
-		# steps the server takes, so a knock predicted here is the knock the server decides.
-		player.controller.apply_command(last_move.duplicate_command())
-		player.controller.simulate_tick(tick, delta)
-		pull()
+	if _work != null:
+		_work.simulate(self, tick, delta)
 
 
 ## What the simulation left this player as, onto the replicated fields (see [WoSeatWire]).

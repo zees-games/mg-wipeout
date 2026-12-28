@@ -44,7 +44,31 @@ const COMMANDS: Array[Array] = [
 	["wants_grab", "copy", "last_grab"],
 ]
 
+## A command onto the behaviour, for gs-sim's [code]GSSimNetPlayerWork[/code]: `[target, op, source, bits]`.
+const INPUTS: Array[Array] = [
+	["last_move", "copy", "move"],
+	["last_slot", "copy", "slot"],
+	["last_grab", "copy", "grab"],
+]
+
+## And onto its player.
+const SEAT_INPUTS: Array[Array] = [
+	["wanted_slot", "copy", "slot"],
+	["wants_grab", "copy", "grab"],
+]
+
 static var _wire: Object = null
+static var _work: RefCounted = null
+
+
+## A player's input and tick, one object for every behaviour, or null without the library.
+static func work() -> RefCounted:
+	if _work == null:
+		_work = GSNativeHooks.make(&"GSSimNetPlayerWork", "players take no input and do not tick")
+		if _work != null:
+			_work.setup(INPUTS, SEAT_INPUTS, &"simulate_tick", false, false, false)
+
+	return _work
 
 
 ## The one wire every behaviour shares, or null without the library.
