@@ -25,6 +25,9 @@ const CHASE_UP := 2.1
 @export var third_person: bool = false
 
 
+static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "the camera fades no other player's body")
+
+
 func _ready() -> void:
 	var host := WoSimHost.new()
 	if await host.run_client(self, host.server_args(GSGameSimHost.wanted_bots(offline_bots), config_file)):
@@ -764,14 +767,7 @@ func toggle_view() -> void:
 
 ## Everybody but this player, for the camera fade.
 func _other_players() -> Array:
-	var out: Array = []
-	if game == null:
-		return out
-	for id in game.players:
-		var other: Node3D = game.players[id]
-		if other != player and is_instance_valid(other):
-			out.append(other)
-	return out
+	return _who.others(game.players, player) if game != null and _who != null else []
 
 
 ## What the third-person and spectator cameras stop against: the course and the props.

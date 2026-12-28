@@ -153,6 +153,9 @@ var config_binder: GSGameConfigBinder = null
 var profile_runtime: GSProfileRuntime = null
 
 
+static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "nobody is counted on a side")
+
+
 func ensure_runtime() -> GSProfileRuntime:
 	if profile_runtime == null:
 		profile_runtime = GSProfileRuntime.new()
@@ -839,11 +842,8 @@ func side_colour(side: int) -> Color:
 
 func players_on(side: int) -> Array[WoPlayer]:
 	var out: Array[WoPlayer] = []
-
-	for id: StringName in players:
-		if int(sides.get(id, 0)) == side:
-			out.append(players[id])
-
+	if _who != null:
+		out.assign(_who.on(players, sides, side))
 	return out
 
 
