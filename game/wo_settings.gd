@@ -32,7 +32,7 @@ func _init() -> void:
 func setup(store: GSSettingsStore = null, with_menu: bool = true) -> GSResult:
 	var made := super(store, with_menu)
 	GSMapTextureTier.follow(settings)
-	(load("res://addons/gs_map/store/gs_map_store.gd") as Script).set("tier_pack", {"id": "gamemann/common-props-{tier}", "version": "1.0.0", "group": "game-mg-wipeout"})
+	(load("res://addons/gs_map/store/gs_map_store.gd") as Script).set("tier_pack", {"id": "gamemann/common-props-{tier}", "version": "1.0.1", "group": "game-mg-wipeout"})
 	return made
 
 
