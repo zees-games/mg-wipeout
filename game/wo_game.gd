@@ -1869,7 +1869,7 @@ func _watch_thrown() -> void:
 	if _thrown.is_empty() or combat == null or _watch == null:
 		return
 
-	var seen: Array = _watch.call(&"thrown", players.values(), _thrown, _tick, config.throw_hurt_speed)  # perf-lint: allow dynamic_call the library is optional
+	var seen: Array = _watch.call(&"thrown", players.values(), _thrown, _tick, config.throw_hurt_speed)
 
 	for instance_id: int in seen[0]:
 		_thrown.erase(instance_id)

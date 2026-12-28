@@ -15,7 +15,7 @@ var _stage: WoCourse = null
 var _overridden := 0
 var _rows: RefCounted = null
 ## Who has a row, in the rows' order.
-var _seated: Array = []  # perf-lint: allow untyped_array Dictionary.values()
+var _seated: Array = []
 
 
 func _init() -> void:
@@ -52,7 +52,7 @@ func run(players: Array, stage: WoCourse, tick: int, airborne: PackedFloat64Arra
 ## The world's walk: gs-sim gathers who moves ([code]GSSimWipeoutAfter.gather[/code]: keys read, after-moves left due),
 ## one call of gs-player-controller's roster rows walks them, and the after-moves run in one call. Nobody moves
 ## without the addon's rows or gs-sim.
-func step_roster(stage: WoCourse, players: Dictionary, tick: int, delta: float) -> void:  # perf-lint: allow untyped_array the game's own table
+func step_roster(stage: WoCourse, players: Dictionary, tick: int, delta: float) -> void:
 	if _native == null or _rows == null or players.is_empty():
 		return
 
@@ -61,28 +61,27 @@ func step_roster(stage: WoCourse, players: Dictionary, tick: int, delta: float) 
 	if movers != _seated:
 		_seat(movers)
 
-	if not _rows.call(&"ready"):  # perf-lint: allow dynamic_call an addon script older pins lack; once a tick
+	if not _rows.call(&"ready"):
 		return
 
 	var batched := stage != null
-	var gathered: Array = _native.call(&"gather", movers, batched, tick, delta)  # perf-lint: allow dynamic_call the library is optional
+	var gathered: Array = _native.call(&"gather", movers, batched, tick, delta)
 	_rows.on = gathered[0]
-	_rows.call(&"tick", tick, delta)  # perf-lint: allow dynamic_call an addon script older pins lack; once a tick
+	_rows.call(&"tick", tick, delta)
 
 	if batched:
 		run(movers, stage, tick, gathered[1])
 
-	_native.call(&"release", movers)  # perf-lint: allow dynamic_call the library is optional
+	_native.call(&"release", movers)
 
 
-# hot-script: runs once after a join or a leave, not per tick
-func _seat(movers: Array) -> void:  # perf-lint: allow untyped_array Dictionary.values()
+func _seat(movers: Array) -> void:
 	_seated = movers
-	var controllers: Array[GSFpsController] = []  # perf-lint: allow alloc once per join
-	var nodes: Array[Node3D] = []  # perf-lint: allow alloc once per join
+	var controllers: Array[GSFpsController] = []
+	var nodes: Array[Node3D] = []
 
 	for player: Node3D in movers:
 		nodes.append(player)
 		controllers.append(player.get(&"controller"))
 
-	_rows.call(&"set_rows", controllers, nodes)  # perf-lint: allow dynamic_call an addon script older pins lack; once per join
+	_rows.call(&"set_rows", controllers, nodes)
