@@ -120,10 +120,8 @@ func _end_bolt(light: OmniLight3D, column: MeshInstance3D) -> void:
 	column.queue_free()
 
 
-## Called by the native step on the tick a strike lands; returns its column and light.
-## A bolt: a white column from the sky to the spot, and a flash of light round it.
-## Pooled, the column and light come from the gs-fx pools and the light may be null when
-## [GSFxLightBudget] is full (the column is still drawn).
+## Called by the native step on the tick a strike lands: a white column from the sky to the spot and a
+## flash of light round it. Pooled, the light is null when [GSFxLightBudget] is full.
 func _draw_bolt(at: Vector3) -> Array[Node3D]:
 	var top := at + Vector3(0.0, 20.0, 0.0)
 	var flash_at := at + Vector3(0.0, 3.0, 0.0)
