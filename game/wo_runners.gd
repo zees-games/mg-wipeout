@@ -2,6 +2,9 @@ extends RefCounted
 ## The stand-ins, run by gs-sim's `GSSimWipeoutRunners`: one call a tick reads everybody, decides and writes each
 ## stand-in's command. This file hands it the course, the rules and the draws; the numbers are [WoRacer]'s and gs-bot's.
 
+const WoPlayer := preload("wo_player.gd")
+const WoCourse := preload("wo_course.gd")
+
 ## The draws a stand-in makes, in the order gs-sim takes them.
 const DRAWS: Array[StringName] = [&"bot_skill", &"bot_fumble", &"bot_rash", &"bot_timing", &"bot_hop", &"bot_risk"]
 
@@ -30,7 +33,7 @@ static func _made(entity_id: int) -> Array:  # perf-lint: allow untyped_array tw
 
 
 ## Brings the course, the rules and the draws up to date.
-func _ready_for(game: WoGame) -> bool:
+func _ready_for(game: Node3D) -> bool:
 	if _native == null:
 		return false
 
@@ -54,7 +57,7 @@ func _ready_for(game: WoGame) -> bool:
 			keys.append(game.random.stream(name)._key)
 		_native.call(&"drawn_from", keys)  # perf-lint: allow dynamic_call the library is optional
 
-	var now := game.current_tick()
+	var now: int = game.current_tick()
 	if _tuned_at < 0 or now < _tuned_at or now - _tuned_at >= TUNE_EVERY:
 		_tuned_at = now
 		tune(game)
@@ -66,12 +69,12 @@ func _on_built() -> void:
 
 
 ## Hands gs-sim the rules, the racing columns and the aim. Called by itself; a suite that turns one and looks at once calls it.
-func tune(game: WoGame) -> void:
+func tune(game: Node3D) -> void:
 	if _native == null or game.racer == null or game.config == null:
 		return
 
-	var config := game.config
-	var racer := game.racer
+	var config: Variant = game.config
+	var racer: Variant = game.racer
 	var skill := PackedFloat64Array()
 	for field in SKILLS:
 		skill.append(racer.value(field))
@@ -88,7 +91,7 @@ func tune(game: WoGame) -> void:
 
 ## Every stand-in's command for this tick, applied. [param mode]: 0 nobody moves, 1 a course, 2 a final death.
 ## Returns the [WoPlayer]s on a course that gives no route, whom [WoIoBot] steers.
-func run(game: WoGame, mode: int) -> Array:  # perf-lint: allow untyped_array players the script steers, empty on a routed course
+func run(game: Node3D, mode: int) -> Array:  # perf-lint: allow untyped_array players the script steers, empty on a routed course
 	if not _ready_for(game) or _stage == null:
 		return []
 
@@ -99,25 +102,25 @@ func run(game: WoGame, mode: int) -> Array:  # perf-lint: allow untyped_array pl
 
 
 ## One tick of [param id]'s aim at [param target] from where [param command] looks, for the suites: whether it fired.
-func aim_once(game: WoGame, id: StringName, target: StringName, command: GSFpsCommand) -> bool:
+func aim_once(game: Node3D, id: StringName, target: StringName, command: GSFpsCommand) -> bool:
 	return _ready_for(game) and bool(_native.call(&"aim_once", game.players, id, target, command,  # perf-lint: allow dynamic_call the library is optional
 		game.current_tick(), game.tick_rate, game.round_number))
 
 
 ## [param id] fell and stands at [param at] again: it carries on from the nearest route point after a moment.
-func fell(game: WoGame, id: StringName, at: Vector3) -> void:
+func fell(game: Node3D, id: StringName, at: Vector3) -> void:
 	if _ready_for(game):
 		_native.call(&"fell", id, at, game.current_tick(), game.tick_rate)  # perf-lint: allow dynamic_call the library is optional
 
 
 ## A teleport put [param id] at [param at]: it carries on from the nearest route point.
-func sent(game: WoGame, id: StringName, at: Vector3) -> void:
+func sent(game: Node3D, id: StringName, at: Vector3) -> void:
 	if _ready_for(game):
 		_native.call(&"sent", id, at)  # perf-lint: allow dynamic_call the library is optional
 
 
 ## A new round or course: [param player] starts the route again.
-func restart(game: WoGame, player: WoPlayer) -> void:
+func restart(game: Node3D, player: WoPlayer) -> void:
 	if _native != null:
 		_native.call(&"restart", player.player_id, int(player.entity_id), game.round_number)  # perf-lint: allow dynamic_call the library is optional
 
@@ -128,7 +131,7 @@ func forget(id: StringName) -> void:
 
 
 ## See [method WoGame.race_order].
-func race_order(game: WoGame) -> Array[StringName]:
+func race_order(game: Node3D) -> Array[StringName]:
 	var order: Array[StringName] = []
 	if _ready_for(game):
 		order.assign(_native.call(&"race_order", game.players))  # perf-lint: allow dynamic_call the library is optional

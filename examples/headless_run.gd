@@ -1280,16 +1280,21 @@ func _test_the_machinery_is_heard() -> void:
 	_check(not standins.has("air_horn") and not standins.has("crowd_cheer"),
 		"ids with a packed file are not reported as stand-ins", str(standins))
 
-	# A frame landing exactly on the bottom of a hammer's swing (angle 0, phase 0 at t = 0)
-	# is one crossing, not two: into 0 and out of it. Armed by putting `signf` back.
-	var hammer := {"pivot": Vector3(0.0, 5.0, 0.0), "length": 4.0, "swing": 40.0, "period": 2.0, "phase": 0.0}
-	var ears := Vector3(0.0, 1.0, 2.0)
-	var bottom_audio := WoAudio.new()
-	add_child(bottom_audio)
-	var _set := bottom_audio.setup()
-	bottom_audio.listen_from(ears)
-	var through := bottom_audio._hear_pendulum(hammer, -0.02, 0.0, ears) + bottom_audio._hear_pendulum(hammer, 0.0, 0.02, ears)
-	bottom_audio.queue_free()
+	# A frame landing exactly on the bottom of a hammer's swing (phase 0, period 3: angle 0 at
+	# t = 1.5) is one crossing, not two: into 0 and out of it. The hammer is the only machine left.
+	var bottom := _machine_course("pendulum")
+	bottom["pieces"] = (bottom["pieces"] as Array).filter(func(piece: Dictionary) -> bool:
+		return str(piece.get("kind", "")) not in ["spinner", "pusher", "tiles", "fall"])
+	var game := await _world(Callable(), bottom)
+	var audio := WoAudio.new()
+	add_child(audio)
+	var _set := audio.setup()
+	var ears := _beside_a(game.stage, "pendulum")
+	audio.listen_from(ears)
+	var through := 0
+	for seconds: float in [1.48, 1.5, 1.52]:
+		through += audio.present_machinery(game.stage, seconds, ears)
+	audio.queue_free()
 	_check(through == 1, "and a frame exactly at the bottom of a swing whooshes once", "%d" % through)
 	_finished()
 

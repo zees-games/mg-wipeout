@@ -55,4 +55,4 @@ func race_order() -> Array[StringName]:
 	if stage == null or not stage.is_course():
 		return []
 
-	return runners.race_order(self as Node as WoGame)
+	return runners.race_order(self)

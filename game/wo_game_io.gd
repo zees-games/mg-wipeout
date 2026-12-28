@@ -269,7 +269,7 @@ func _fell(player: WoPlayer) -> void:
 			var _healed := player.health.heal(player.health.max_health)
 
 	if player.is_bot:
-		runners.fell(self as Node as WoGame, player.player_id, player.controller.state.position)
+		runners.fell(self, player.player_id, player.controller.state.position)
 
 	if progress != null:
 		progress.on_fell(player.player_id)
