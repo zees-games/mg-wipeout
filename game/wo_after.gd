@@ -4,6 +4,7 @@ extends RefCounted
 
 const WoCourse := preload("wo_course.gd")
 const WoNative := preload("wo_native.gd")
+const ROSTER_ROWS := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_rows.gd"
 
 ## The course's rules a script may replace, in the order of the call's `overridden` bits.
 const RULES: Array[Array] = [["confine_to_start", "is_course"], ["carry"], ["bounce"], ["wind"], ["strike"],
@@ -12,11 +13,17 @@ const RULES: Array[Array] = [["confine_to_start", "is_course"], ["carry"], ["bou
 var _native: Object = null
 var _stage: WoCourse = null
 var _overridden := 0
+var _rows: RefCounted = null
+## Who has a row, in the rows' order.
+var _seated: Array = []  # perf-lint: allow untyped_array Dictionary.values()
 
 
 func _init() -> void:
 	if GSSim.has(&"wipeout_after"):
 		_native = ClassDB.instantiate(&"GSSimWipeoutAfter")
+
+	if ResourceLoader.exists(ROSTER_ROWS):
+		_rows = (load(ROSTER_ROWS) as GDScript).new()
 
 
 ## The after-move of [param players] on [param stage]. [param airborne] is their air time before a walk that left the
@@ -42,18 +49,40 @@ func run(players: Array, stage: WoCourse, tick: int, airborne: PackedFloat64Arra
 			GSLoadGate.SETTLING_META, tick, airborne, _overridden)
 
 
-## The world's walk: every player simulates, then the after-moves left due run in one call.
-func step_roster(stage: WoCourse, movers: Array, walk: RefCounted, tick: int, delta: float) -> void:  # perf-lint: allow untyped_array Dictionary.values()
-	var batched := _native != null and stage != null
-	var airborne: PackedFloat64Array = _native.call(&"begin", movers) if batched else PackedFloat64Array()  # perf-lint: allow dynamic_call the library is optional
+## The world's walk: gs-sim gathers who moves ([code]GSSimWipeoutAfter.gather[/code]: keys read, after-moves left due),
+## one call of gs-player-controller's roster rows walks them, and the after-moves run in one call. Nobody moves
+## without the addon's rows or gs-sim.
+func step_roster(stage: WoCourse, players: Dictionary, tick: int, delta: float) -> void:  # perf-lint: allow untyped_array the game's own table
+	if _native == null or _rows == null or players.is_empty():
+		return
 
-	for mover in movers:
-		mover.walk = walk
-		mover.controller.after_batched = batched and mover.after_stock
-		mover.simulate(tick, delta)
+	var movers := players.values()
 
-	if batched and not movers.is_empty():
-		run(movers, stage, tick, airborne)
+	if movers != _seated:
+		_seat(movers)
 
-	for mover in movers:
-		mover.controller.after_batched = false
+	if not _rows.call(&"ready"):  # perf-lint: allow dynamic_call an addon script older pins lack; once a tick
+		return
+
+	var batched := stage != null
+	var gathered: Array = _native.call(&"gather", movers, batched, tick, delta)  # perf-lint: allow dynamic_call the library is optional
+	_rows.on = gathered[0]
+	_rows.call(&"tick", tick, delta)  # perf-lint: allow dynamic_call an addon script older pins lack; once a tick
+
+	if batched:
+		run(movers, stage, tick, gathered[1])
+
+	_native.call(&"release", movers)  # perf-lint: allow dynamic_call the library is optional
+
+
+# hot-script: runs once after a join or a leave, not per tick
+func _seat(movers: Array) -> void:  # perf-lint: allow untyped_array Dictionary.values()
+	_seated = movers
+	var controllers: Array[GSFpsController] = []  # perf-lint: allow alloc once per join
+	var nodes: Array[Node3D] = []  # perf-lint: allow alloc once per join
+
+	for player: Node3D in movers:
+		nodes.append(player)
+		controllers.append(player.get(&"controller"))
+
+	_rows.call(&"set_rows", controllers, nodes)  # perf-lint: allow dynamic_call an addon script older pins lack; once per join

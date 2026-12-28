@@ -47,9 +47,6 @@ var config: WoConfig = null
 
 var controller: WoController = null
 var sampler: GSFpsSampler = null
-const ROSTER_WALK := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd"
-## gs-player-controller's roster walk while the game lends it (`wo_native_walk`); null ticks the controller itself.
-var walk: RefCounted = null
 var health: GSHealth = null
 
 ## The weapons, once the final death has handed some out or this player picked one up.
@@ -219,6 +216,8 @@ var ladder := GSFpsLadderMode.new()
 
 ## Whether nothing of a developer's changes the after-move, so gs-sim may do this player's.
 var after_stock := false
+## Whether a developer's script replaces [method simulate]: the world's walk then ticks this player through it.
+var own_tick := false
 ## One for every player: the call for a tick run outside the world's walk (a client's prediction).
 static var _after := WoAfter.new()
 ## This player alone, for that call.
@@ -240,6 +239,7 @@ func _ready() -> void:
 	controller.batch_fn = _after_tick
 	after_stock = controller.get_script() == WoController \
 		and not WoNative.overridden(self, "wo_player.gd", ["_after_tick"], "player after-move")
+	own_tick = WoNative.overridden(self, "wo_player.gd", ["simulate"], "player tick")
 	controller.extra_modes = [ladder]
 	add_child(controller)
 
@@ -326,6 +326,8 @@ static func jump_reach(config: WoConfig, rise: float = 0.0) -> float:
 var command_stamp: Callable = Callable()
 
 
+## One tick of this player alone (a client's prediction, or under the load cover). The world's tick walks everybody
+## in one native call instead, and reads the keys the same way ([method read_keys]).
 func simulate(tick: int, delta: float) -> void:
 	# A body the load gate froze is not moved by the game's tick either: the gate switches the
 	# node's processing off, which this direct call would walk straight past.
@@ -333,30 +335,26 @@ func simulate(tick: int, delta: float) -> void:
 		return
 
 	if sampler != null:
-		# While the gate settles the body under its cover the keys are off but the body still
-		# falls and lands (a neutral command), and the sampler is left unread so a mouse turn
-		# does not pile up behind the cover.
-		if has_meta(GSLoadGate.SETTLING_META):
-			controller.apply_command(GSFpsCommand.new())
-			controller.simulate_tick(tick, delta)
-			return
+		read_keys(delta)
 
-		var sampled := sampler.sample(delta)
-
-		if command_stamp.is_valid():
-			command_stamp.call(sampled)
-
-		controller.apply_command(sampled)
-
-	if walk != null:
-		var _walked: bool = walk.call(&"tick", controller, tick, delta)  # perf-lint: allow dynamic_call an addon script older pins lack
-	else:
-		controller.simulate_tick(tick, delta)
+	controller.simulate_tick(tick, delta)
 
 
-## A new roster walk, or null on an addon below its API 79.
-static func new_walk() -> RefCounted:
-	return (load(ROSTER_WALK) as GDScript).new() if ResourceLoader.exists(ROSTER_WALK) else null
+## The keys of the player at this machine, onto the controller.
+func read_keys(delta: float) -> void:
+	# While the gate settles the body under its cover the keys are off but the body still
+	# falls and lands (a neutral command), and the sampler is left unread so a mouse turn
+	# does not pile up behind the cover.
+	if has_meta(GSLoadGate.SETTLING_META):
+		controller.apply_command(GSFpsCommand.new())
+		return
+
+	var sampled := sampler.sample(delta)
+
+	if command_stamp.is_valid():
+		command_stamp.call(sampled)
+
+	controller.apply_command(sampled)
 
 
 ## Before the motor: the course where it is on this tick.

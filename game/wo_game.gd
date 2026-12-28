@@ -117,8 +117,6 @@ enum Seen { KNOCKED, LANDED, FELL, SENT, CROSSED, FINISHED }
 ## The players' after-moves in one gs-sim call.
 var _after := WoAfter.new()
 
-## gs-player-controller's roster walk, lent to every player while `native_walk` is on.
-var _roster_walk: RefCounted = null
 var prop_damage: GSPropDamage = null
 
 var match_node: GSMatch = null
@@ -1863,7 +1861,7 @@ func _use_hand(player: WoPlayer, what: int) -> void:
 			var thrown := player.grab.punt(space, player.eye_position(), player.aim_direction())
 
 			if thrown != null:
-				_thrown[thrown.instance_id] = {"by": player.player_id, "until": _tick + int(config.thrown_seconds * tick_rate)}
+				_thrown[thrown.instance_id] = {"prop": thrown, "by": player.player_id, "until": _tick + int(config.thrown_seconds * tick_rate)}
 
 
 ## A thrown prop that meets somebody hurts them, by its momentum, and knocks them back.
@@ -1871,26 +1869,20 @@ func _watch_thrown() -> void:
 	if _thrown.is_empty() or combat == null or _watch == null:
 		return
 
-	var ids: Array = _thrown.keys()  # perf-lint: allow untyped_array Dictionary.keys()
-	var bodies: Array[RigidBody3D] = []
+	var seen: Array = _watch.call(&"thrown", players.values(), _thrown, _tick, config.throw_hurt_speed)  # perf-lint: allow dynamic_call the library is optional
 
-	for instance_id: int in ids:
-		var prop := props.get_prop(instance_id)
-		var gone := prop == null or not prop.is_alive() or _tick > int((_thrown[instance_id] as Dictionary)["until"])
-		bodies.append(null if gone else prop.body())
+	for instance_id: int in seen[0]:
+		_thrown.erase(instance_id)
 
-		if gone:
-			_thrown.erase(instance_id)
+	var hits: PackedInt64Array = seen[1]
 
-	var struck: PackedInt32Array = _watch.call(&"struck", players.values(), bodies, config.throw_hurt_speed)  # perf-lint: allow dynamic_call the library is optional
-
-	for i in range(0, struck.size(), 2):
-		var instance_id: int = ids[struck[i + 1]]
-		_hit_by_thrown(players.values()[struck[i]], props.get_prop(instance_id), StringName(_thrown[instance_id]["by"]))
+	for i in range(0, hits.size(), 2):
+		var instance_id := hits[i + 1]
+		_hit_by_thrown(players.values()[hits[i]], props.get_prop(instance_id), StringName(_thrown[instance_id]["by"]))
 
 
 ## A prop [param by] threw touches [param player]: hurt and shoved, once in twenty ticks, and never by their own throw.
-func _hit_by_thrown(player: WoPlayer, prop: GSProp, by: StringName) -> void:
+func _hit_by_thrown(player: WoPlayer, prop: GSPropInstance, by: StringName) -> void:
 	var id := player.player_id
 
 	if id == by or prop == null or not player.is_alive() or int(_thrown_hit.get(id, -1000)) > _tick - 20:
@@ -2014,9 +2006,7 @@ func _step(delta: float) -> void:
 
 	_drive_bots()
 
-	if config.native_walk and _roster_walk == null:
-		_roster_walk = WoPlayer.new_walk()
-	_after.step_roster(stage, players.values(), _roster_walk if config.native_walk else null, _tick, delta)
+	_after.step_roster(stage, players, _tick, delta)
 
 	_use_io()
 	# Progress first: a map teleport or kill in this tick must not take a runner who has just finished.
