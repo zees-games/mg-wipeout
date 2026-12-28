@@ -28,6 +28,14 @@ func _init() -> void:
 	super(spec_for())
 
 
+## Props follow the texture quality; High and above can also draw the optional packs (gs-map ui/gs_map_tier_row.gd).
+func setup(store: GSSettingsStore = null, with_menu: bool = true) -> GSResult:
+	var made := super(store, with_menu)
+	GSMapTextureTier.follow(settings)
+	(load("res://addons/gs_map/store/gs_map_store.gd") as Script).set("tier_pack", {"id": "gamemann/common-props-{tier}", "version": "1.0.1", "group": "game-mg-wipeout"})
+	return made
+
+
 ## The game's settings as data: names, field of view, extra settings, keys and the help screen's goal and rules.
 static func spec_for() -> GSMenuGameSpec:
 	var s := GSMenuGameSpec.new()
