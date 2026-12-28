@@ -13,22 +13,13 @@ var camera: Camera3D = null
 var tick_fn: Callable = Callable()
 
 ## gs-weather draws the rain round the camera; the strikes below stay this view's own, because
-## they are gameplay (WoCourse.strike_at) and must land on the tick the simulation says.
+## they are gameplay (WoCourse.strikes) and must land on the tick the simulation says.
 var _weather: GSWeather = null
 var _stormy: bool = false
-var _last_tick: int = -1
-var _bolts: Array[_Bolt] = []
 
+## The live bolts (`GSSimStrikeBolts`): fades them and finds the strikes that land, in one call a frame.
+var _bolts: RefCounted = null
 
-## One strike on screen: its column, its flash (null when the light budget refused) and its age.
-class _Bolt:
-	var mesh: MeshInstance3D
-	var light: OmniLight3D
-	var age: float = 0.0
-
-	func _init(column: MeshInstance3D, flash: OmniLight3D) -> void:
-		mesh = column
-		light = flash
 
 ## Reuse the bolt's column and light from a gs-fx pool ([GSFxMeshPool], [GSFxLightPool], which
 ## also keeps the flash under [GSFxLightBudget]'s cap). Off: build and free both per strike, the
@@ -61,6 +52,11 @@ func _ready() -> void:
 	add_child(_weather)
 	if sky_rules != null:
 		sky_rules.drive(_weather, _seconds)
+	if GSSim.has(&"strike_bolts"):
+		_bolts = ClassDB.instantiate(&"GSSimStrikeBolts")
+		_bolts.call(&"configure", FLASH_SECONDS, LIGHT_ENERGY)
+	else:
+		push_error("no lightning drawn: gs-sim's library is missing or older than level 234")
 	if pooled:
 		# top_level: the pools place their nodes by local position, so keep that the world's.
 		_lights = GSFxLightPool.new()
@@ -88,11 +84,13 @@ static func doc_for(course: WoCourse) -> Dictionary:
 	return doc
 
 
+# native-twin: GSSimStrikeBolts.step
 func _process(delta: float) -> void:
 	if stage == null or not is_instance_valid(stage):
 		return
 
-	var stormy := stage.is_stormy()
+	var now := int(tick_fn.call()) if tick_fn.is_valid() else -1
+	var stormy: bool = _bolts.call(&"step", self, stage, now, delta) if _bolts != null else stage.is_stormy()  # perf-lint: allow dynamic_call the one native call a frame
 	if stormy != _stormy:
 		_stormy = stormy
 		if stormy:
@@ -103,40 +101,13 @@ func _process(delta: float) -> void:
 	if stormy and camera != null:
 		_weather.advance(delta, camera.global_position)
 
-	# Fade the old bolts before drawing new ones, so a pooled node handed back this frame is
-	# never touched again by the bolt that had it.
-	_fade(delta)
-
-	var now := int(tick_fn.call()) if tick_fn.is_valid() else -1
-	if now > _last_tick and _last_tick >= 0 and now - _last_tick < 64:
-		for tick in range(_last_tick + 1, now + 1):
-			var bolt := stage.strike_at(tick)
-			if not bolt.is_empty():
-				_draw_bolt(bolt["at"])
-	_last_tick = now
-
 
 # hot-script: hook the match clock GSSkyRules asks for when a setting changes
 func _seconds() -> float:
 	return float(tick_fn.call()) / float(maxi(stage.tick_rate, 1)) if tick_fn.is_valid() and stage != null else 0.0  # perf-lint: allow dynamic_call when a setting changes
 
 
-func _fade(delta: float) -> void:
-	for index in range(_bolts.size() - 1, -1, -1):
-		var bolt: _Bolt = _bolts[index]
-		bolt.age += delta
-		var fade := 1.0 - clampf(bolt.age / FLASH_SECONDS, 0.0, 1.0)
-		var light := bolt.light
-		var column := bolt.mesh
-		if fade <= 0.0:
-			_end_bolt(light, column)
-			_bolts.remove_at(index)
-			continue
-		if light != null:
-			light.light_energy = LIGHT_ENERGY * fade
-		column.visible = fade > 0.4
-
-
+## Called by the native step once a bolt has faded.
 func _end_bolt(light: OmniLight3D, column: MeshInstance3D) -> void:
 	if _columns != null:
 		# The light pool takes its light back on its own timer.
@@ -149,17 +120,17 @@ func _end_bolt(light: OmniLight3D, column: MeshInstance3D) -> void:
 	column.queue_free()
 
 
+## Called by the native step on the tick a strike lands; returns its column and light.
 ## A bolt: a white column from the sky to the spot, and a flash of light round it.
 ## Pooled, the column and light come from the gs-fx pools and the light may be null when
 ## [GSFxLightBudget] is full (the column is still drawn).
-func _draw_bolt(at: Vector3) -> void:
+func _draw_bolt(at: Vector3) -> Array[Node3D]:
 	var top := at + Vector3(0.0, 20.0, 0.0)
 	var flash_at := at + Vector3(0.0, 3.0, 0.0)
 	if _columns != null:
 		var pooled_column := _columns.acquire(bolt_mesh(), Transform3D(Basis.IDENTITY, top))
 		var pooled_light := _lights.flash(flash_at, LIGHT_COLOUR, LIGHT_ENERGY, LIGHT_RANGE, FLASH_SECONDS + LIGHT_HOLD)
-		_bolts.append(_Bolt.new(pooled_column, pooled_light))
-		return
+		return [pooled_column, pooled_light]  # perf-lint: allow alloc once a strike
 
 	var column := MeshInstance3D.new()
 	column.mesh = _new_bolt_mesh()
@@ -173,7 +144,7 @@ func _draw_bolt(at: Vector3) -> void:
 	add_child(light)
 	light.global_position = flash_at
 
-	_bolts.append(_Bolt.new(column, light))
+	return [column, light]  # perf-lint: allow alloc once a strike
 
 
 ## The column every pooled bolt shares, built once.
@@ -199,7 +170,7 @@ static func _new_bolt_mesh() -> CylinderMesh:
 
 
 func bolt_count() -> int:
-	return _bolts.size()
+	return _bolts.call(&"count") if _bolts != null else 0  # perf-lint: allow dynamic_call only the suite asks
 
 
 ## Columns the pool has built so far (0 when not pooled).

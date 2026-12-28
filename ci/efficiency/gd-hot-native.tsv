@@ -256,7 +256,6 @@ game/wo_catalogue.gd::switch_rotation::hot_gdscript	4
 game/wo_catalogue.gd::sync_content::hot_gdscript	25
 game/wo_client.gd::_add_motion_row::hot_gdscript	5
 game/wo_client.gd::_add_noblock_and_workbench::hot_gdscript	21
-game/wo_client.gd::_adopt::hot_gdscript	22
 game/wo_client.gd::_avatar_figure::hot_gdscript	6
 game/wo_client.gd::_client_net_config::hot_gdscript	8
 game/wo_client.gd::_covered::hot_gdscript	1
@@ -267,7 +266,6 @@ game/wo_client.gd::_eye_is_ours::hot_gdscript	1
 game/wo_client.gd::_fire_held::hot_gdscript	1
 game/wo_client.gd::_fly_free_camera::hot_gdscript	19
 game/wo_client.gd::_follow_killcam_cvar::hot_gdscript	10
-game/wo_client.gd::_follow_server_cvars::hot_gdscript	12
 game/wo_client.gd::_game_key::hot_gdscript	28
 game/wo_client.gd::_hear_the_wire::hot_gdscript	12
 game/wo_client.gd::_held::hot_gdscript	1
@@ -286,7 +284,7 @@ game/wo_client.gd::_reveal_winner::hot_gdscript	21
 game/wo_client.gd::_say_ready::hot_gdscript	4
 game/wo_client.gd::_server_count::hot_gdscript	19
 game/wo_client.gd::_stamp::hot_gdscript	5
-game/wo_client.gd::_start_offline::hot_gdscript	25
+game/wo_client.gd::_start_offline::hot_gdscript	21
 game/wo_client.gd::_start_remote_workbench::hot_gdscript	22
 game/wo_client.gd::_strength::hot_gdscript	1
 game/wo_client.gd::_sync_touch::hot_gdscript	2
@@ -328,7 +326,6 @@ game/wo_client_view.gd::_portrait::hot_gdscript	21
 game/wo_client_view.gd::_prepare_board::hot_gdscript	8
 game/wo_client_view.gd::_seconds_here::hot_gdscript	1
 game/wo_client_view.gd::_select_locally::hot_gdscript	5
-game/wo_client_view.gd::_suspend_input::hot_gdscript	4
 game/wo_client_view.gd::_warm_weapon_views::hot_gdscript	9
 game/wo_client_view.gd::board_snapshot::hot_gdscript	6
 game/wo_client_view.gd::new_chat::hot_gdscript	12
@@ -425,7 +422,6 @@ game/wo_course_base.gd::id::hot_gdscript	1
 game/wo_course_base.gd::in_finish::hot_gdscript	4
 game/wo_course_base.gd::in_kill::hot_gdscript	9
 game/wo_course_base.gd::io_receive::hot_gdscript	6
-game/wo_course_base.gd::io_spawns::hot_gdscript	8
 game/wo_course_base.gd::is_arena::hot_gdscript	1
 game/wo_course_base.gd::is_course::hot_gdscript	1
 game/wo_course_base.gd::is_stormy::hot_gdscript	1
@@ -572,7 +568,6 @@ game/wo_game.gd::_finish::hot_gdscript	13
 game/wo_game.gd::_furthest_side::hot_gdscript	13
 game/wo_game.gd::_give_hitboxes::hot_gdscript	25
 game/wo_game.gd::_io_gun_phase::hot_gdscript	1
-game/wo_game.gd::_lay_out_course::hot_gdscript	22
 game/wo_game.gd::_lay_out_weapons::hot_gdscript	18
 game/wo_game.gd::_maps_arrived::hot_gdscript	3
 game/wo_game.gd::_next_buildable_course::hot_gdscript	20
@@ -586,7 +581,7 @@ game/wo_game.gd::_set_phase::hot_gdscript	11
 game/wo_game.gd::_shoot_toys::hot_gdscript	5
 game/wo_game.gd::_shuffle::hot_gdscript	5
 game/wo_game.gd::_side_for_new_player::hot_gdscript	17
-game/wo_game.gd::_step::hot_gdscript	35
+game/wo_game.gd::_step::hot_gdscript	31
 game/wo_game.gd::_vec::hot_gdscript	5
 game/wo_game.gd::_walk_over_drops::hot_gdscript	3
 game/wo_game.gd::_watch_landing::hot_gdscript	13
@@ -738,7 +733,7 @@ game/wo_module.gd::_avatar_for::hot_gdscript	10
 game/wo_module.gd::_bot_name::hot_gdscript	4
 game/wo_module.gd::_field_text::hot_gdscript	3
 game/wo_module.gd::_game_hibernation::hot_gdscript	2
-game/wo_module.gd::_game_load::hot_gdscript	42
+game/wo_module.gd::_game_load::hot_gdscript	41
 game/wo_module.gd::_game_missing_hint::hot_gdscript	5
 game/wo_module.gd::_game_service::hot_gdscript	1
 game/wo_module.gd::_game_tick::hot_gdscript	8
@@ -751,7 +746,6 @@ game/wo_module.gd::_noblock_runtime::hot_gdscript	1
 game/wo_module.gd::_noblock_side::hot_gdscript	1
 game/wo_module.gd::_note_pings::hot_gdscript	7
 game/wo_module.gd::_number::hot_gdscript	1
-game/wo_module.gd::_start_workbench::hot_gdscript	38
 game/wo_module.gd::_vote_follows_world::hot_gdscript	13
 game/wo_module.gd::_wire_armed::hot_gdscript	5
 game/wo_module.gd::_wire_chat::hot_gdscript	4
@@ -776,7 +770,6 @@ game/wo_paths.gd::art_root_in::hot_gdscript	7
 game/wo_paths.gd::rebase::hot_gdscript	1
 game/wo_paths.gd::rebase_onto::hot_gdscript	5
 game/wo_paths.gd::root::hot_gdscript	2
-game/wo_player.gd::_after_tick::hot_gdscript	52
 game/wo_player.gd::_atlas::hot_gdscript	4
 game/wo_player.gd::_before_tick::hot_gdscript	2
 game/wo_player.gd::_present_held::hot_gdscript	22
@@ -794,7 +787,7 @@ game/wo_player.gd::new_walk::hot_gdscript	1
 game/wo_player.gd::note_dealt::hot_gdscript	5
 game/wo_player.gd::place_at::hot_gdscript	12
 game/wo_player.gd::present_beacon::hot_gdscript	12
-game/wo_player.gd::present_body::hot_gdscript	25
+game/wo_player.gd::present_body::hot_gdscript	24
 game/wo_player.gd::retune::hot_gdscript	5
 game/wo_player.gd::simulate::hot_gdscript	15
 game/wo_player.gd::tunables_for::hot_gdscript	20
@@ -879,13 +872,9 @@ game/wo_weapon_layer.gd::_take_gun::hot_gdscript	5
 game/wo_weapon_layer.gd::drop_dead::hot_gdscript	10
 game/wo_weapon_layer.gd::throw_for::hot_gdscript	12
 game/wo_weapon_layer.gd::tick::hot_gdscript	12
-game/wo_weather_view.gd::_dim::hot_gdscript	19
-game/wo_weather_view.gd::_draw_bolt::hot_gdscript	18
+game/wo_weather_view.gd::_draw_bolt::hot_gdscript	17
 game/wo_weather_view.gd::_end_bolt::hot_gdscript	8
-game/wo_weather_view.gd::_fade::hot_gdscript	13
 game/wo_weather_view.gd::_new_bolt_mesh::hot_gdscript	12
-game/wo_weather_view.gd::_process::hot_gdscript	21
-game/wo_weather_view.gd::_sun::hot_gdscript	2
 game/wo_weather_view.gd::bolt_count::hot_gdscript	1
 game/wo_weather_view.gd::bolt_mesh::hot_gdscript	3
 game/wo_weather_view.gd::columns_built::hot_gdscript	1
