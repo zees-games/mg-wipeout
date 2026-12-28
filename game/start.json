@@ -33,6 +33,9 @@
 		{"key": "wo_storm_chance", "label": "Chance of a storm", "type": "float", "default": 0.25, "min": 0, "max": 1, "step": 0.05},
 		{"key": "wo_bot_mistakes", "label": "Bot mistakes", "type": "float", "default": 1.0, "min": 0, "max": 4, "step": 0.05},
 		{"key": "wo_killcam_seconds", "label": "Kill camera (seconds)", "type": "float", "default": 7.0, "min": 0, "max": 30, "step": 0.5, "only": "solo"},
-		{"key": "mp_killcam_time", "label": "Kill camera (seconds)", "type": "float", "default": 7.0, "min": 0, "max": 30, "step": 0.5, "only": "host"}
+		{"key": "mp_killcam_time", "label": "Kill camera (seconds)", "type": "float", "default": 7.0, "min": 0, "max": 30, "step": 0.5, "only": "host"},
+		{"key": "sv_time_of_day", "label": "Time of day", "type": "choice", "default": "map", "choices": [{"value": "map", "label": "The map's own"}, {"value": "dawn", "label": "Dawn"}, {"value": "day", "label": "Day"}, {"value": "dusk", "label": "Dusk"}, {"value": "night", "label": "Night"}]},
+		{"key": "sv_time_cycle_sec", "label": "Day length (seconds)", "type": "int", "default": 0, "min": 0, "max": 7200, "step": 60, "description": "Real seconds for a full day and night; 0 keeps the time still."},
+		{"key": "sv_light_level", "label": "Level brightness", "type": "float", "default": 1, "min": 0.1, "max": 2, "step": 0.1, "description": "1 is the map's own, 0.1 very dark."}
 	]
 }

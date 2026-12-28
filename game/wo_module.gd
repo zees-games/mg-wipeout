@@ -152,8 +152,7 @@ func _game_load() -> GSResult:
 	# wo_ambient*: REPLICATED (each client plays its own ambience under it); the directory cvar stays local.
 	var _ambient := world.ambient_rules.bind_cvars(
 		add_cvar, GSConVar.FLAG_ARCHIVE | GSConVar.FLAG_NOTIFY | GSConVar.FLAG_REPLICATED,
-		GSConVar.FLAG_ARCHIVE | GSConVar.FLAG_NOTIFY
-	)
+		GSConVar.FLAG_ARCHIVE | GSConVar.FLAG_NOTIFY)
 	_add_tunables(world)
 
 	_bind_rule_cvars(world)
@@ -211,6 +210,7 @@ func _bind_rule_cvars(world: WoGame) -> void:
 
 	# Dead bodies (sv_ragdoll*): the server picks each death's reaction, the clients draw it.
 	var _ragdolls := world.ragdoll_rules.bind_cvars(add_cvar, replicated)
+	var _sky := world.sky_rules.bind_cvars(add_cvar, replicated)
 
 	# REPLICATED: the client plays the killcam and needs the length added to the intermission.
 	_killcam_cvar = add_cvar("mp_killcam_time", _number(world.config.killcam_seconds),

@@ -261,22 +261,22 @@ func _start_remote_workbench() -> void:
 
 
 ## Follows the server's rules cvars through the link, each of which this end draws or predicts.
+# hot-script: rules once a connection, the server's settings handed to their rule objects
 func _follow_server_cvars() -> void:
-	# The server's `mp_teammate_passthrough`, and every change to it, through the link: this end traces its own
-	# shots, and a default 1 against a server on 0 or 2 ended tracers in (or through) a team-mate. An older shell's
-	# link cannot say; the manager keeps its default.
+	# The server's `mp_teammate_passthrough` and its changes: this end traces its own shots, and a wrong default ended
+	# tracers in (or through) a team-mate. An older shell's link cannot say; the manager keeps its default.
 	if game.combat != null and link != null:
 		var _following := game.combat.follow_cvars(link)
 	# The server's sv_ragdoll* set: this end draws the bodies.
 	if link != null:
 		var _bodies := game.ragdoll_rules.follow_cvars(link)
-		# The server's mp_forceview and mp_solidplayers: this end places its own camera and
-		# predicts its own player.
+		# mp_forceview and mp_solidplayers: this end places its own camera and predicts its own player.
 		var _view := game.view_rules.follow_cvars(link)
 		var _solid := game.body_rules.follow_cvars(link)
 		# The server's sv_mobile_*, sv_autofire* and sv_aim_assist*: this end draws the phone's controls.
 		var _mobile := game.mobile_rules.follow_cvars(link)
 		var _ambient := game.ambient_rules.follow_cvars(link)
+		var _sky := game.sky_rules.follow_cvars(link)
 		# And sv_toys*: this end hides the toys the server took away.
 		var _toys := game.toy_rules.follow_cvars(link)
 		# And zee_ads_rules: this end predicts the server's aimed pace and spread.

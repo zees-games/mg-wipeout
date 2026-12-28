@@ -47,15 +47,20 @@ var _lights: GSFxLightPool = null
 var _columns: GSFxMeshPool = null
 static var _column_mesh: CylinderMesh = null
 
-## The sky's brightness before a storm dimmed it, so it can be put back. -1: not dimmed.
-var _clear_sky: float = -1.0
-var _clear_light: float = -1.0
+## The game's time of day and brightness, which the same node draws; null draws the course's own light.
+var sky_rules: GSSkyRules = null
+
+
+func _init(rules: GSSkyRules = null) -> void:
+	sky_rules = rules
 
 
 func _ready() -> void:
 	_weather = GSWeather.new()
 	_weather.name = "Rain"
 	add_child(_weather)
+	if sky_rules != null:
+		sky_rules.drive(_weather, _seconds)
 	if pooled:
 		# top_level: the pools place their nodes by local position, so keep that the world's.
 		_lights = GSFxLightPool.new()
@@ -95,7 +100,6 @@ func _process(delta: float) -> void:
 			_weather.apply(make.call(stage))
 		else:
 			_weather.clear()
-	_dim(stormy)
 	if stormy and camera != null:
 		_weather.advance(delta, camera.global_position)
 
@@ -110,6 +114,11 @@ func _process(delta: float) -> void:
 			if not bolt.is_empty():
 				_draw_bolt(bolt["at"])
 	_last_tick = now
+
+
+# hot-script: hook the match clock GSSkyRules asks for when a setting changes
+func _seconds() -> float:
+	return float(tick_fn.call()) / float(maxi(stage.tick_rate, 1)) if tick_fn.is_valid() and stage != null else 0.0  # perf-lint: allow dynamic_call when a setting changes
 
 
 func _fade(delta: float) -> void:
@@ -138,36 +147,6 @@ func _end_bolt(light: OmniLight3D, column: MeshInstance3D) -> void:
 	if light != null:
 		light.queue_free()
 	column.queue_free()
-
-
-## A storm is dark: the sky and the sun down to under half, put back when it passes. The
-## first render had rain falling out of a bright clear sky, which reads as a bug.
-func _dim(stormy: bool) -> void:
-	# Only a change of weather needs the sun and sky (finding the light walks the whole tree).
-	if stormy == (_clear_sky >= 0.0):
-		return
-	var world := get_viewport().world_3d if is_inside_tree() else null
-	var env := world.environment if world != null else null
-	var sun := _sun()
-	if stormy and _clear_sky < 0.0:
-		if env != null:
-			_clear_sky = env.background_energy_multiplier
-			env.background_energy_multiplier = _clear_sky * 0.4
-		if sun != null:
-			_clear_light = sun.light_energy
-			sun.light_energy = _clear_light * 0.45
-	elif not stormy and _clear_sky >= 0.0:
-		if env != null:
-			env.background_energy_multiplier = _clear_sky
-		if sun != null and _clear_light >= 0.0:
-			sun.light_energy = _clear_light
-		_clear_sky = -1.0
-		_clear_light = -1.0
-
-
-func _sun() -> DirectionalLight3D:
-	var found := get_tree().root.find_children("*", "DirectionalLight3D", true, false)
-	return found[0] as DirectionalLight3D if not found.is_empty() else null
 
 
 ## A bolt: a white column from the sky to the spot, and a flash of light round it.
