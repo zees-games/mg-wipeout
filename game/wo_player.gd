@@ -7,6 +7,7 @@ const WoFigure := preload("wo_figure.gd")
 const WoAvatars := preload("wo_avatars.gd")
 const WoAfter := preload("wo_after.gd")
 const WoNative := preload("wo_native.gd")
+const WoRoundFrame := preload("wo_round_frame.gd")
 
 ## One person: how they move, what the course does to them, how far along it they are, and what they hold. What the
 ## course does happens inside their own tick (see [WoController]), so a predicting client gets the same carry, bounce
@@ -473,46 +474,26 @@ func present_beacon(delta: float, at: Vector3, local_view: bool) -> bool:
 var _motion: Dictionary = {}  # perf-lint: allow untyped_array the native figure takes it untyped
 
 
-## Draws this player's body for one frame at [param at]. Client side. Returns whether shown.
-##
-## Shown for everybody but the one the camera belongs to in first person, and anybody dead.
+## Draws this player's body for one frame at [param at], outside the client's pass over everybody. Returns whether shown:
+## everybody but the one the camera belongs to in first person, and anybody dead.
 func present_body(own_view: bool, at: Vector3, team_colour: Color, batch: GSHumanoidFigureBatch = null) -> bool:
-	var shown := not own_view and is_alive()
+	return WoRoundFrame.one(self, own_view, at, team_colour, batch)
 
+
+## Makes the figure, or dresses it again: gs-sim asks when their avatar or colour changed.
+func build_figure(team_colour: Color) -> void:
 	if figure == null:
-		if not shown:
-			return false
-
 		figure = WoFigure.new()
 		figure.name = "Figure"
 		add_child(figure)
 
 	var atlas := _atlas()
 
-	if figure.atlas != atlas or not figure.team_colour.is_equal_approx(team_colour):
-		var height := controller.tunables.stand_height \
-			if controller != null and controller.tunables != null else 1.8
-		figure.build(height, atlas, team_colour)
+	if figure.atlas == atlas and figure.team_colour.is_equal_approx(team_colour):
+		return
 
-	figure.visible = shown
-
-	if shown:
-		_present_held()
-
-	if shown and controller != null:
-		var velocity := controller.state.velocity
-		# In the air, rising or falling, ducked: the people jump and duck as the runner does.
-		_motion["on_floor"] = controller.state.mode == GSFpsState.Mode.GROUND
-		_motion["vertical"] = velocity.y
-		# Ducked past halfway, as the view model and every other game read it:
-		# `is_crouched()` is any crouch at all, which drew the first frame of a duck as one.
-		_motion["crouched"] = controller.state.crouch_fraction > 0.5
-		# The view's pitch: the upper body, the head and anything held follow it.
-		_motion["aim"] = deg_to_rad(controller.state.pitch)
-		figure.set_motion(_motion)
-		figure.pose(at, deg_to_rad(controller.state.yaw), Vector2(velocity.x, velocity.z).length(), batch)
-
-	return shown
+	var tuned := controller != null and controller.tunables != null
+	figure.build(controller.tunables.stand_height if tuned else 1.8, atlas, team_colour)
 
 
 ## Records a weapon the server dealt them. [param round_number] is the client's round.
@@ -523,34 +504,6 @@ func note_dealt(weapon_id: StringName, round_number: int) -> void:
 
 	if not dealt.has(weapon_id):
 		dealt.append(weapon_id)
-
-
-## Tells the figure what is in this player's hand this frame, and whether it went off.
-func _present_held() -> void:
-	var rig := _rig()
-	var id := &""
-	var switching := false
-	var fired := 0
-	var kind := 0
-
-	if rig != null and rig.arsenal != null:
-		var def := rig.arsenal.current_def()
-		id = def.id if def != null else &""
-		switching = rig.arsenal.is_switching()
-		var seq := rig.fire_seq % ZeeWeaponNet.FIRE_SEQ_WRAP
-		fired = ZeeWeaponNet.uses_between(_seen_fire_seq, seq) if _seen_fire_seq >= 0 else 0
-		_seen_fire_seq = seq
-		kind = rig.fire_kind
-	elif mirrored:
-		id = held_by_slot(dealt, mirror_slot)
-		switching = mirror_switching
-		fired = mirror_fired
-		kind = mirror_fire_kind
-
-	mirror_fired = 0
-	figure.hold(id, switching)
-	figure.fired(fired, kind)
-	figure.carrying = is_carrying()
 
 
 ## Whether they are carrying a prop, wherever that is known: the gravity gun where this

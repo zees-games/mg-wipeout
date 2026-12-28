@@ -852,15 +852,7 @@ func alive_count() -> int:
 	if not authoritative and remote_alive >= 0:
 		return remote_alive
 
-	var total := 0
-
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-
-		if player.is_alive() and not player.watching:
-			total += 1
-
-	return total
+	return _watch.up(players.values()) if _watch != null else 0
 
 
 func finished_count() -> int:
@@ -1564,16 +1556,10 @@ func _begin_finale() -> void:
 
 ## Last side standing, or the clock.
 func _check_finale() -> void:
-	var standing: Dictionary = {}
+	if _watch == null:
+		return
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-
-		if player.watching or not player.is_alive():
-			continue
-
-		var side := int(sides.get(id, 0))
-		standing[side] = int(standing.get(side, 0)) + 1
+	var standing: Dictionary = _watch.up_by_side(players.values(), sides)
 
 	if standing.size() == 1:
 		var side: int = standing.keys()[0]
@@ -1746,14 +1732,15 @@ func _io_gun_phase() -> bool:
 
 
 func _arm_for_io_course() -> void:
-	if not authoritative or not _io_gun_phase():
+	if not authoritative or not _io_gun_phase() or _watch == null:
 		return
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
+	var everybody := players.values()
+	var bare: PackedInt32Array = _watch.unarmed(everybody)
 
-		if not player.watching and player.weapons == null:
-			var _armed := arm(player, IO_SIDEARM)
+	for seat in bare:
+		var player: WoPlayer = everybody[seat]
+		var _armed := arm(player, IO_SIDEARM)
 
 
 func _disarm_all() -> void:

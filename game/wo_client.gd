@@ -1283,40 +1283,14 @@ static func present_frame(
 	if p_game == null:
 		return 0
 
-	var shown := 0
+	var native := WoRoundFrame.native()
 
-	for key: StringName in p_game.players:
-		var body: WoPlayer = p_game.players[key]
+	if native == null:
+		return 0
 
-		if body == null or not is_instance_valid(body) or not body.is_inside_tree():
-			continue
-
-		var mine := body == own
-		var at := drawn_position(body, networked and not mine)
-		var colour := p_game.side_colour(p_game.team_of(key))
-
-		# And whoever a spectator is looking out of: a camera inside somebody's head draws the
-		# inside of their head.
-		if body.present_body((mine and first_person) or body == watched, at, colour, _figures):
-			shown += 1
-
-		# Every player's beacon, this client's own included — somebody who has been beaconed
-		# sees their ring and hears their ping too. After the interpolation, so a ring is
-		# placed where this frame draws them rather than where the last one did.
-		var _pinged := body.present_beacon(delta, at, mine)
-
-	var _posed := _figures.flush()
-	return shown
-
-
-## Where this frame draws [param body]. A player somebody else simulates (any [param remote] on a connected client) is
-## placed by the interpolator, as its controller never ticks here; one THIS process simulates has a node that moves
-## once a tick, and `render_state` blends the last two, which the camera is drawn from too.
-static func drawn_position(body: WoPlayer, remote: bool) -> Vector3:
-	if remote or body.controller == null:
-		return body.global_position
-
-	return body.controller.render_state().position
+	WoRoundFrame.colours(p_game)
+	# Every beacon too, this client's own included: placed after the interpolation, where this frame draws them.
+	return native.frame(p_game.players.values(), p_game.sides, own, watched, networked, first_person, delta, 0.0, _figures)
 
 
 ## The phone's buttons over the HUD, on a touch device only: the mouse buttons, grab and reload as the keyboard sets them.

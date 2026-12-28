@@ -25,20 +25,19 @@ func _flashlight_stage_id() -> String:
 
 ## A new course or arena sets everybody's light by its mood (a daylit course starts dark). Server side.
 func _advance_flashlights() -> void:
+	if _watch == null:
+		return
+
 	var cfg := flashlight_conf()
 	var id := _flashlight_stage_id()
+	var moved := id != _flashlight_stage
+	_flashlight_stage = id
+	var everybody := players.values()
+	var due: PackedInt32Array = _watch.unlit(everybody, moved)
 
-	if id != _flashlight_stage:
-		_flashlight_stage = id
-		for p: WoPlayer in players.values():
-			p.flashlight_ready = false
-
-	for key: StringName in players:
-		var player: WoPlayer = players[key]
-
-		if not player.flashlight_ready:
-			player.flashlight_ready = true
-			player.flashlight = WoFlashlight.starts_on(cfg, id)
+	for seat in due:
+		var player: WoPlayer = everybody[seat]
+		player.flashlight = WoFlashlight.starts_on(cfg, id)
 
 
 ## A living player on the course or in the arena switches their light. Refused for somebody who is out, watching, and where the config disallows it. Server side.

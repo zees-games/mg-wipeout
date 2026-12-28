@@ -22,6 +22,7 @@ const WoHud := preload("wo_hud.gd")
 const WoBlurb := preload("wo_blurb.gd")
 const WoPaths := preload("wo_paths.gd")
 const WoPlayer := preload("wo_player.gd")
+const WoRoundFrame := preload("wo_round_frame.gd")
 const WoTouch := preload("wo_touch.gd")
 
 const CHANNEL := "wo.client"
