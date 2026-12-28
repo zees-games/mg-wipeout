@@ -1062,7 +1062,7 @@ func _present_course(delta: float) -> void:
 
 
 func _present_effects(delta: float) -> void:
-	_present_flashlights(delta)
+	_present_flashlights()
 
 	# The ears are wherever the eyes are, which for somebody who is out is the spectator
 	# camera — so a player watching a team-mate hears what that team-mate hears.
