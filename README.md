@@ -6,6 +6,15 @@ A 3D multiplayer game for [Godot 4](https://godotengine.org/), built on [GameSpi
 
 This game was built with Claude Code and has had little testing with real players, so please report anything odd you run into.
 
+## Screenshots
+
+Offline practice course against bots, captured on 2026-12-28.
+
+| | |
+| --- | --- |
+| ![The course from above](docs/shots/course.jpg)<br>The practice course over water | ![A sweeping arm](docs/shots/sweeper.jpg)<br>A sweeping arm to get past |
+| ![Third person at the start](docs/shots/start.jpg)<br>Third person at the start | ![First person with an SMG](docs/shots/armed.jpg)<br>An arena weapon in hand |
+
 ## Download / Getting started
 
 Download the bundle from the [Releases page](https://github.com/zees-games/mg-wipeout/releases). It needs nothing but Godot: every addon is already inside, copied at a pinned commit. Bundles are attached from the next release on; until the Releases page lists a `-bundle.zip`, use the developer path below.
