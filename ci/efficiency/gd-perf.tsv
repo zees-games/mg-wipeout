@@ -345,7 +345,6 @@ game/wo_course_io.gd::apply::alloc	1
 game/wo_course_io.gd::apply::untyped_array	1
 game/wo_course_io.gd::build::untyped_array	1
 game/wo_course_io.gd::describe::untyped_array	1
-game/wo_course_io.gd::index_movers::node_lookup	1
 game/wo_course_io.gd::links::alloc	1
 game/wo_course_io.gd::step::untyped_array	1
 game/wo_course_light.gd::light_document::alloc	6
@@ -389,9 +388,7 @@ game/wo_game.gd::_lay_out_weapons::emit_in_loop	1
 game/wo_game.gd::_lay_out_weapons::untyped_array	1
 game/wo_game.gd::_next_buildable_course::alloc	4
 game/wo_game.gd::_next_buildable_course::untyped_array	1
-game/wo_game.gd::_note_hits::emit_in_loop	1
 game/wo_game.gd::_set_phase::alloc	1
-game/wo_game.gd::_shoot_toys::untyped_array	1
 game/wo_game.gd::_shuffle::untyped_array	1
 game/wo_game.gd::_side_for_new_player::alloc	1
 game/wo_game.gd::_watch_progress::emit_in_loop	1
@@ -435,8 +432,6 @@ game/wo_game_io.gd::_io_event::alloc	1
 game/wo_game_io.gd::_io_event::untyped_array	1
 game/wo_game_io.gd::_io_move::alloc	1
 game/wo_game_io.gd::_protect_from_hurts::untyped_array	1
-game/wo_game_io.gd::_shoot_io::singleton_lookup	1
-game/wo_game_io.gd::_shoot_io::untyped_array	1
 game/wo_game_io.gd::_use_io::alloc	2
 game/wo_game_io.gd::_use_io::singleton_lookup	1
 game/wo_game_io.gd::can_be_harmed::dynamic_call	1
@@ -467,12 +462,9 @@ game/wo_killcam.gd::_apply::dynamic_call	4
 game/wo_killcam.gd::_apply::singleton_lookup	1
 game/wo_killcam.gd::_apply::untyped_array	5
 game/wo_killcam.gd::_on_started::untyped_array	1
-game/wo_killcam.gd::_place::alloc	1
 game/wo_killcam.gd::_player::alloc	1
 game/wo_killcam.gd::_player::dynamic_call	1
 game/wo_killcam.gd::_player::untyped_array	1
-game/wo_killcam.gd::_state_of::alloc	2
-game/wo_killcam.gd::_state_of::untyped_array	1
 game/wo_killcam.gd::frame::alloc	1
 game/wo_killcam.gd::frame::dynamic_call	2
 game/wo_killcam.gd::frame::untyped_array	1

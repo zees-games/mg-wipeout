@@ -397,8 +397,6 @@ game/wo_course_cfg.gd::apply::hot_gdscript	23
 game/wo_course_cfg.gd::parse::hot_gdscript	13
 game/wo_course_cfg.gd::revert::hot_gdscript	7
 game/wo_course_deck.gd::_add::hot_gdscript	45
-game/wo_course_deck.gd::_drive::hot_gdscript	27
-game/wo_course_deck.gd::_write::hot_gdscript	9
 game/wo_course_deck.gd::_yaw::hot_gdscript	1
 game/wo_course_deck.gd::make::hot_gdscript	5
 game/wo_course_deck.gd::pace::hot_gdscript	6
@@ -429,7 +427,6 @@ game/wo_course_io.gd::apply::hot_gdscript	8
 game/wo_course_io.gd::begin::hot_gdscript	2
 game/wo_course_io.gd::carries::hot_gdscript	1
 game/wo_course_io.gd::carry::hot_gdscript	6
-game/wo_course_io.gd::index_movers::hot_gdscript	10
 game/wo_course_io.gd::links::hot_gdscript	3
 game/wo_course_io.gd::mover_of::hot_gdscript	1
 game/wo_course_io.gd::pose_at::hot_gdscript	6
@@ -458,7 +455,6 @@ game/wo_flashlight.gd::starts_on::hot_gdscript	1
 game/wo_game.gd::_advance_grabs::hot_gdscript	8
 game/wo_game.gd::_advance_pickups::hot_gdscript	14
 game/wo_game.gd::_advance_toys::hot_gdscript	5
-game/wo_game.gd::_advance_weapons::hot_gdscript	21
 game/wo_game.gd::_apply_body_mask::hot_gdscript	8
 game/wo_game.gd::_apply_gravity::hot_gdscript	5
 game/wo_game.gd::_arm_for_io_course::hot_gdscript	6
@@ -482,14 +478,12 @@ game/wo_game.gd::_io_gun_phase::hot_gdscript	1
 game/wo_game.gd::_lay_out_weapons::hot_gdscript	18
 game/wo_game.gd::_maps_arrived::hot_gdscript	3
 game/wo_game.gd::_next_buildable_course::hot_gdscript	20
-game/wo_game.gd::_note_hits::hot_gdscript	9
 game/wo_game.gd::_physics_process::hot_gdscript	3
 game/wo_game.gd::_place_on_start::hot_gdscript	23
 game/wo_game.gd::_rate::hot_gdscript	1
 game/wo_game.gd::_refresh_overviews::hot_gdscript	8
 game/wo_game.gd::_round_time_limit::hot_gdscript	2
 game/wo_game.gd::_set_phase::hot_gdscript	11
-game/wo_game.gd::_shoot_toys::hot_gdscript	5
 game/wo_game.gd::_shuffle::hot_gdscript	5
 game/wo_game.gd::_side_for_new_player::hot_gdscript	17
 game/wo_game.gd::_step::hot_gdscript	30
@@ -549,7 +543,6 @@ game/wo_game_io.gd::_io_damage::hot_gdscript	11
 game/wo_game_io.gd::_io_event::hot_gdscript	3
 game/wo_game_io.gd::_io_move::hot_gdscript	20
 game/wo_game_io.gd::_protect_from_hurts::hot_gdscript	12
-game/wo_game_io.gd::_shoot_io::hot_gdscript	12
 game/wo_game_io.gd::_step_io::hot_gdscript	17
 game/wo_game_io.gd::_use_io::hot_gdscript	12
 game/wo_game_io.gd::can_be_harmed::hot_gdscript	1
@@ -560,11 +553,7 @@ game/wo_io_bot.gd::is_ready::hot_gdscript	1
 game/wo_io_bot.gd::path_to::hot_gdscript	1
 game/wo_io_bot.gd::reaches_finish::hot_gdscript	1
 game/wo_io_bot.gd::steer::hot_gdscript	1
-game/wo_killcam.gd::_apply::hot_gdscript	35
-game/wo_killcam.gd::_place::hot_gdscript	7
 game/wo_killcam.gd::_player::hot_gdscript	5
-game/wo_killcam.gd::_state_of::hot_gdscript	4
-game/wo_killcam.gd::frame::hot_gdscript	11
 game/wo_killcam.gd::is_playing::hot_gdscript	1
 game/wo_killcam.gd::new_round::hot_gdscript	1
 game/wo_killcam.gd::note_kill::hot_gdscript	3
