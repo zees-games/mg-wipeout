@@ -1759,6 +1759,28 @@ func _advance_weapons() -> void:
 	_turn.run_course(self, everybody, _hands.triggers(everybody), Phase.FINALE, physics.layer_mask(&"world"))
 
 
+## What a shot does to the toys. A subclass may answer its own, here and in the hooks below: gs-sim calls one only when a
+## class overrides it, and does the work itself otherwise.
+# native-twin: GSSimArmedTurn.toys
+func _shoot_toys(shot: GSShot) -> void:
+	if _turn != null and physics != null and stage != null:
+		_turn.toys(stage.toys, shot, physics.layer_mask(&"world"))
+
+
+## The shooter's confirmed hits of one shot.
+# native-twin: GSSimArmedTurn.note
+func _note_hits(shooter: WoPlayer, shot: GSShot) -> void:
+	if _turn != null:
+		_turn.note(self, shooter, shot)
+
+
+## A shot against the course's own breakables, buttons and doors.
+# native-twin: GSSimArmedTurn.press
+func _shoot_io(shooter: WoPlayer, shot: GSShot) -> void:
+	if _turn != null and physics != null:
+		_turn.press(self, shooter, shot, physics.layer_mask(&"world"))
+
+
 func _advance_grabs(delta: float) -> void:
 	if phase != Phase.FINALE and phase != Phase.HANDOVER:
 		return
