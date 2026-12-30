@@ -688,7 +688,7 @@ func _named_volume(world: GSMapWorld, kind: String, target: String) -> Dictionar
 
 
 ## The sidearm every runner carries on an io course: its bullets reach the map's own shoot-buttons and breakables
-## through the game's `_shoot_io` (GSMapIO.hurt), and hurt nobody.
+## through gs-sim's `GSSimArmedTurn` (`GSMapWorld.shoot`), and hurt nobody.
 func _gun_section(game: WoGame, world: GSMapWorld, wants: String) -> void:
 	_section("the sidearm: a shot breaks a breakable and fires a shoot-button")
 	# A fall or a hurt volume on the way must not put the shooter out of the round.

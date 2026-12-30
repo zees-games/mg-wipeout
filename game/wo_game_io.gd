@@ -184,23 +184,6 @@ func _io_event(kind: String, data: Dictionary) -> void:
 		io_events.pop_front()
 
 
-## A finale shot against an io course's own breakables, buttons and doors (gs-map's `GSMapWorld.shoot`):
-## each pellet's ray, no further than where the combat stopped it, so a player in front shields the panel.
-func _shoot_io(shooter: WoPlayer, shot: GSShot) -> void:
-	if not authoritative or stage == null or stage.io == null or stage.io.world == null or physics == null or shooter == null:
-		return
-	var space := stage.get_world_3d().direct_space_state
-	var mask := physics.layer_mask(&"world")
-	var directions: Array = shot.pellets if not shot.pellets.is_empty() else [shot.direction]
-	for i in range(directions.size()):
-		var far: Vector3 = shot.impacts[i] if i < shot.impacts.size() else shot.origin + (directions[i] as Vector3) * shot.max_range
-		var limit := shot.origin.distance_to(far)
-		var index := stage.io.world.shoot(space, shot.origin, shot.origin + (directions[i] as Vector3) * shot.max_range, shot.damage,
-				io_body(shooter), mask, limit)
-		if index >= 0:
-			io_log["shots"] = int(io_log.get("shots", 0)) + 1
-
-
 ## Takes [param amount] of a player's health on the course once the shared checks pass: authority, a course in play,
 ## health on, alive, not yet across. The health they had BEFORE rides in the damage's context, because the death is
 ## decided from it ([method decide_death]). True when charged.

@@ -971,7 +971,7 @@ func _test_the_toys() -> void:
 	shot.direction = Vector3(1, 0, 0)
 	shot.damage = 25.0
 	shot.max_range = 40.0
-	game._shoot_toys(shot)
+	game._turn.toys(game.stage.toys, shot, game.physics.layer_mask(&"world"))
 	await _step(game, TICK_RATE / 2)
 	_check(toys.count() == 2 and football.body.global_position.distance_to(resting) > 0.5,
 		"the arena's balls are there, and a shot sends one off", "%.2f m" % football.body.global_position.distance_to(resting))

@@ -1328,6 +1328,8 @@ func course_limit() -> float:
 
 ## The phase clock and the round check, which run every tick, are gs-sim's.
 static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
+## A tick of everybody's guns.
+var _turn: RefCounted = GSNativeHooks.make(&"GSSimArmedTurn", "nobody can fire")
 
 
 func _course_is_over() -> bool:
@@ -1742,6 +1744,7 @@ func weapon_command_for(player: WoPlayer) -> GSWeaponCommand:
 	return player.weapon_command
 
 
+# native-twin: GSSimArmedTurn.run_course
 func _advance_weapons() -> void:
 	if combat == null or not (phase == Phase.FINALE or _io_gun_phase()):
 		return
@@ -1749,29 +1752,11 @@ func _advance_weapons() -> void:
 	_arm_for_io_course()
 	weapon_layer.tick()
 
-	if _hands == null:
+	if _hands == null or _turn == null or physics == null:
 		return
 
 	var everybody: Array = players.values()  # perf-lint: allow untyped_array Dictionary.values()
-	var seats: PackedInt32Array = _hands.triggers(everybody)
-
-	for seat in seats:
-		var player: WoPlayer = everybody[seat]
-		var outcome := player.weapons.simulate_tick(player.weapon_command, _tick)
-
-		for shot in outcome.shots:
-			shot.attacker = player.entity_id
-			shot.tick = _tick
-
-			if phase != Phase.FINALE:
-				# On a course a bullet is for the map's buttons and breakables alone: nobody is hurt.
-				_shoot_io(player, shot)
-				continue
-
-			_shoot_toys(shot)
-			var resolved := combat.resolve_shot(shot)
-			_shoot_io(player, resolved)
-			_note_hits(player, resolved)
+	_turn.run_course(self, everybody, _hands.triggers(everybody), Phase.FINALE, physics.layer_mask(&"world"))
 
 
 func _advance_grabs(delta: float) -> void:
@@ -1994,17 +1979,6 @@ func _advance_toys(delta: float) -> void:
 	if _watch != null:
 		_watch.push_toys(players.values(), stage.toys)
 	stage.toys.advance(delta)
-
-
-## A finale shot against the toys: the first one on its ray, nearer than the arena, is pushed
-## (gs-props' `shot_along`). The shot goes on to the combat, whose trace never sees a toy, so a
-## ball is never cover. Server side.
-func _shoot_toys(shot: GSShot) -> void:
-	if not authoritative or stage == null or stage.toys == null or stage.toys.count() == 0 or physics == null:
-		return
-	var directions: Array = shot.pellets if not shot.pellets.is_empty() else [shot.direction]
-	for raw: Variant in directions:
-		var _pushed := stage.toys.shot_along(shot.origin, raw as Vector3, maxf(shot.max_range, 1.0), shot.damage, physics.layer_mask(&"world"))
 
 
 func _cfg() -> WoConfig:
@@ -2306,18 +2280,3 @@ func describe_lines() -> PackedStringArray:
 		lines.append_array(stage.describe_lines())
 
 	return lines
-
-
-## Every damage a weapon's shot did to somebody else, as [signal hit_landed] for the shooter.
-## Only what took health and only on the authority: a refused hit, a dead body or the
-## shooter's own splash is no confirmation anybody wants a marker for.
-func _note_hits(shooter: WoPlayer, shot: GSShot) -> void:
-	if not authoritative or shot == null or shooter == null:
-		return
-	for damage: GSDamage in shot.damages:
-		if damage == null or damage.refused or damage.health_lost <= 0.0 or damage.victim == shooter.entity_id:
-			continue
-		var victim := entities.key_for_id(damage.victim) as StringName
-		if progress != null and players.has(victim):
-			progress.report_hit(shooter.player_id, victim, damage)
-		hit_landed.emit(shooter.player_id, damage.point, damage.lethal, damage.hit_group == GSHitGroup.HEAD)
