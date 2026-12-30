@@ -371,8 +371,6 @@ func _on_config_field(key: String, _value: Variant, _source: String) -> void:
 		"bot_mistakes":
 			if world.racer != null:
 				world.racer.mistakes = config.bot_mistakes
-		"bot_tile_margin_seconds":
-			world.stage.tile_margin_seconds = config.bot_tile_margin_seconds
 		"friendly_fire":
 			if world.combat != null and world.combat.rules != null:
 				world.combat.rules.friendly_fire = config.friendly_fire
@@ -506,32 +504,20 @@ func _game_hibernation(hibernating: bool) -> void:
 		vote.note_woke()
 
 
+## The vote clock, roster timer and pings, in gs-sim.
+var _round: Object = ClassDB.instantiate(&"GSSimRoundModule")
+
+
 ## Keeps enough people in the round for there to be one: two sides with somebody on each, because a side with nobody
 ## ends an elimination round on the first tick (a one-person server would cycle rounds several times a second).
 ## A stand-in is removed the moment a person takes their place.
 func _game_tick(_tick: int, delta: float) -> void:
-	if vote != null:
-		vote.advance(delta)
-
-	_since_roster_check += delta
-
-	if _since_roster_check < ROSTER_INTERVAL:
-		return
-
-	_since_roster_check = 0.0
-	_keep_the_round_full()
-	_note_pings()
+	_round.game_tick(self, delta, ROSTER_INTERVAL)
 
 
 ## Each session's ping onto its player, for the Tab board. gs-server already keeps it.
 func _note_pings() -> void:
-	var world := game as WoGame
-	if world == null or server == null:
-		return
-	for session in server.playing_sessions():
-		var who: WoPlayer = world.players.get(WoNetBridge.player_key(session.userid))
-		if who != null:
-			who.ping_ms = session.ping_ms
+	_round.note_pings(self)
 
 
 func _keep_the_round_full() -> void:

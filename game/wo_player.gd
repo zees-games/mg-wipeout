@@ -7,6 +7,7 @@ const WoFigure := preload("wo_figure.gd")
 const WoAvatars := preload("wo_avatars.gd")
 const WoAfter := preload("wo_after.gd")
 const WoNative := preload("wo_native.gd")
+const WoRoundFrame := preload("wo_round_frame.gd")
 
 ## One person: how they move, what the course does to them, how far along it they are, and what they hold. What the
 ## course does happens inside their own tick (see [WoController]), so a predicting client gets the same carry, bounce
@@ -46,9 +47,6 @@ var config: WoConfig = null
 
 var controller: WoController = null
 var sampler: GSFpsSampler = null
-const ROSTER_WALK := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd"
-## gs-player-controller's roster walk while the game lends it (`wo_native_walk`); null ticks the controller itself.
-var walk: RefCounted = null
 var health: GSHealth = null
 
 ## The weapons, once the final death has handed some out or this player picked one up.
@@ -99,6 +97,13 @@ var out_for_round: bool = false
 
 ## Which weapon slot they have asked for, from this game's own input message.
 var wanted_slot: int = 0
+
+## This tick's gun buttons and the last tick's, written by gs-sim: a gun compares the two, so they take turns.
+var weapon_command := GSWeaponCommand.new()
+var weapon_command_last := GSWeaponCommand.new()
+
+## Whether the grab key was down last tick in the final death.
+var grab_held: bool = false
 
 ## Whether they are asking to pick up (or put down) a prop, from the same message.
 var wants_grab: bool = false
@@ -211,6 +216,8 @@ var ladder := GSFpsLadderMode.new()
 
 ## Whether nothing of a developer's changes the after-move, so gs-sim may do this player's.
 var after_stock := false
+## Whether a developer's script replaces [method simulate]: the world's walk then ticks this player through it.
+var own_tick := false
 ## One for every player: the call for a tick run outside the world's walk (a client's prediction).
 static var _after := WoAfter.new()
 ## This player alone, for that call.
@@ -230,9 +237,9 @@ func _ready() -> void:
 	controller.before_fn = _before_tick
 	controller.after_fn = _after_tick
 	controller.batch_fn = _after_tick
-	after_stock = controller.get_script() == WoController and ladder.get_script() == GSFpsLadderMode \
-		and not WoNative.overridden(self, "wo_player.gd", ["_after_tick", "_after_tick_script", "delta_for_tick"],
-			"player after-move")
+	after_stock = controller.get_script() == WoController \
+		and not WoNative.overridden(self, "wo_player.gd", ["_after_tick"], "player after-move")
+	own_tick = WoNative.overridden(self, "wo_player.gd", ["simulate"], "player tick")
 	controller.extra_modes = [ladder]
 	add_child(controller)
 
@@ -319,6 +326,8 @@ static func jump_reach(config: WoConfig, rise: float = 0.0) -> float:
 var command_stamp: Callable = Callable()
 
 
+## One tick of this player alone (a client's prediction, or under the load cover). The world's tick walks everybody
+## in one native call instead, and reads the keys the same way ([method read_keys]).
 func simulate(tick: int, delta: float) -> void:
 	# A body the load gate froze is not moved by the game's tick either: the gate switches the
 	# node's processing off, which this direct call would walk straight past.
@@ -326,30 +335,22 @@ func simulate(tick: int, delta: float) -> void:
 		return
 
 	if sampler != null:
-		# While the gate settles the body under its cover the keys are off but the body still
-		# falls and lands (a neutral command), and the sampler is left unread so a mouse turn
-		# does not pile up behind the cover.
-		if has_meta(GSLoadGate.SETTLING_META):
-			controller.apply_command(GSFpsCommand.new())
-			controller.simulate_tick(tick, delta)
-			return
+		read_keys(delta)
 
-		var sampled := sampler.sample(delta)
-
-		if command_stamp.is_valid():
-			command_stamp.call(sampled)
-
-		controller.apply_command(sampled)
-
-	if walk != null:
-		var _walked: bool = walk.call(&"tick", controller, tick, delta)  # perf-lint: allow dynamic_call an addon script older pins lack
-	else:
-		controller.simulate_tick(tick, delta)
+	controller.simulate_tick(tick, delta)
 
 
-## A new roster walk, or null on an addon below its API 79.
-static func new_walk() -> RefCounted:
-	return (load(ROSTER_WALK) as GDScript).new() if ResourceLoader.exists(ROSTER_WALK) else null
+## The keys of the player at this machine, onto the controller.
+# native-twin: GSSimWipeoutAfter.keys
+func read_keys(delta: float) -> void:
+	# While the gate settles the body under its cover the keys are off but the body still
+	# falls and lands (a neutral command), and the sampler is left unread so a mouse turn
+	# does not pile up behind the cover.
+	if has_meta(GSLoadGate.SETTLING_META):
+		controller.apply_command(GSFpsCommand.new())
+		return
+
+	_after.keys(self, delta)
 
 
 ## Before the motor: the course where it is on this tick.
@@ -361,87 +362,9 @@ func _before_tick(tick: int) -> void:
 ## After the motor: what the course does to whoever is on it or in its way, in this order: carry, bounce (a bouncer is
 ## ground), knock last (measured where they ended up). Each writes the STATE and the node together: the next tick
 ## starts from `state.position`, so a node-only displacement is undone.
-func _after_tick(tick: int, state: GSFpsState) -> void:  # native-twin: GSSimWipeoutAfter.run
-	if after_stock and _after.ready(stage) and _after.run(_solo, tick, PackedFloat64Array()).is_empty():
-		return
-
-	_after_tick_script(tick, state)
-
-
-## [method _after_tick] in script, one player at a time.
-func _after_tick_script(tick: int, state: GSFpsState) -> void:  # native-twin: GSSimWipeoutAfter.run
-	global_position = state.position
-
-	if stage == null or not is_instance_valid(stage) or watching:
-		return
-
-	# Settling under the load cover: the body lands, nothing on the course acts on it. Connected
-	# the server did not wait for our cover, so the next snapshot corrects whatever it did.
-	if has_meta(GSLoadGate.SETTLING_META):
-		return
-
-	ladder.volumes = stage.ladder_boxes()
-	if not ladder.volumes.is_empty():
-		var cmd := controller.current_command
-		if cmd != null:
-			var view := GSFpsMotor._view_basis(state.yaw, 0.0)
-			var intent: Vector3 = view.right * cmd.move.x + view.forward * cmd.move.y
-			ladder.wish = Vector3(intent.x, 0.0, intent.z).normalized()
-		ladder.update(controller.motor, state)
-
-	# The countdown is spent in the pen: a jump over its wall is put back.
-	var held := stage.confine_to_start(state.position)
-	if not held.is_equal_approx(state.position):
-		state.position = held
-		state.velocity.x = 0.0
-		state.velocity.z = 0.0
-
-	if state.mode == GSFpsState.Mode.GROUND and state.ground_id != 0:
-		var moved := stage.carry(state.ground_id, state.position, tick)
-
-		if moved != Vector3.ZERO:
-			state.position += moved
-
-		var up := stage.bounce(state.ground_id)
-
-		if up > 0.0:
-			state.velocity.y = up
-			state.mode = GSFpsState.Mode.AIR
-
-	# The wind, a push every tick it blows; half as hard on somebody standing, because the
-	# ground holds them. In the state, so it is predicted like everything else here.
-	var gust := stage.wind(tick)
-	if gust != Vector3.ZERO:
-		var hold := 0.5 if state.mode == GSFpsState.Mode.GROUND else 1.0
-		state.velocity += gust * hold * delta_for_tick()
-
-	var bolt := stage.strike(state.position, tick)
-	if bolt != Vector3.ZERO:
-		_knocked_tick = tick
-		knocks += 1
-		last_knock_speed = Vector2(bolt.x, bolt.z).length()
-		last_knock_struck = true
-		last_knock_direction = Vector3(bolt.x, 0.0, bolt.z).normalized()
-		state.velocity = bolt
-		state.mode = GSFpsState.Mode.AIR
-		state.position.y += 0.05
-
-	if tick - _knocked_tick > 6:
-		var thrown := stage.bot_knock(state.position, state.is_crouched(), tick, knock_limits)
-
-		if thrown != Vector3.ZERO:
-			_knocked_tick = tick
-			knocks += 1
-			last_knock_speed = Vector2(thrown.x, thrown.z).length()
-			last_knock_struck = false
-			last_knock_direction = Vector3(thrown.x, 0.0, thrown.z).normalized()
-			state.velocity = thrown
-			state.mode = GSFpsState.Mode.AIR
-			# Lifted clear of the ground this tick, or the motor's ground snap takes the throw
-			# straight back on the next one and the knock reads as a stumble.
-			state.position.y += 0.05
-
-	global_position = state.position
+# native-twin: GSSimWipeoutAfter.run
+func _after_tick(tick: int, _state: GSFpsState) -> void:
+	_after.run(_solo, stage, tick)
 
 
 func delta_for_tick() -> float:
@@ -546,46 +469,26 @@ func present_beacon(delta: float, at: Vector3, local_view: bool) -> bool:
 var _motion: Dictionary = {}  # perf-lint: allow untyped_array the native figure takes it untyped
 
 
-## Draws this player's body for one frame at [param at]. Client side. Returns whether shown.
-##
-## Shown for everybody but the one the camera belongs to in first person, and anybody dead.
+## Draws this player's body for one frame at [param at], outside the client's pass over everybody. Returns whether shown:
+## everybody but the one the camera belongs to in first person, and anybody dead.
 func present_body(own_view: bool, at: Vector3, team_colour: Color, batch: GSHumanoidFigureBatch = null) -> bool:
-	var shown := not own_view and is_alive()
+	return WoRoundFrame.one(self, own_view, at, team_colour, batch)
 
+
+## Makes the figure, or dresses it again: gs-sim asks when their avatar or colour changed.
+func build_figure(team_colour: Color) -> void:
 	if figure == null:
-		if not shown:
-			return false
-
 		figure = WoFigure.new()
 		figure.name = "Figure"
 		add_child(figure)
 
 	var atlas := _atlas()
 
-	if figure.atlas != atlas or not figure.team_colour.is_equal_approx(team_colour):
-		var height := controller.tunables.stand_height \
-			if controller != null and controller.tunables != null else 1.8
-		figure.build(height, atlas, team_colour)
+	if figure.atlas == atlas and figure.team_colour.is_equal_approx(team_colour):
+		return
 
-	figure.visible = shown
-
-	if shown:
-		_present_held()
-
-	if shown and controller != null:
-		var velocity := controller.state.velocity
-		# In the air, rising or falling, ducked: the people jump and duck as the runner does.
-		_motion["on_floor"] = controller.state.mode == GSFpsState.Mode.GROUND
-		_motion["vertical"] = velocity.y
-		# Ducked past halfway, as the view model and every other game read it:
-		# `is_crouched()` is any crouch at all, which drew the first frame of a duck as one.
-		_motion["crouched"] = controller.state.crouch_fraction > 0.5
-		# The view's pitch: the upper body, the head and anything held follow it.
-		_motion["aim"] = deg_to_rad(controller.state.pitch)
-		figure.set_motion(_motion)
-		figure.pose(at, deg_to_rad(controller.state.yaw), Vector2(velocity.x, velocity.z).length(), batch)
-
-	return shown
+	var tuned := controller != null and controller.tunables != null
+	figure.build(controller.tunables.stand_height if tuned else 1.8, atlas, team_colour)
 
 
 ## Records a weapon the server dealt them. [param round_number] is the client's round.
@@ -596,34 +499,6 @@ func note_dealt(weapon_id: StringName, round_number: int) -> void:
 
 	if not dealt.has(weapon_id):
 		dealt.append(weapon_id)
-
-
-## Tells the figure what is in this player's hand this frame, and whether it went off.
-func _present_held() -> void:
-	var rig := _rig()
-	var id := &""
-	var switching := false
-	var fired := 0
-	var kind := 0
-
-	if rig != null and rig.arsenal != null:
-		var def := rig.arsenal.current_def()
-		id = def.id if def != null else &""
-		switching = rig.arsenal.is_switching()
-		var seq := rig.fire_seq % ZeeWeaponNet.FIRE_SEQ_WRAP
-		fired = ZeeWeaponNet.uses_between(_seen_fire_seq, seq) if _seen_fire_seq >= 0 else 0
-		_seen_fire_seq = seq
-		kind = rig.fire_kind
-	elif mirrored:
-		id = held_by_slot(dealt, mirror_slot)
-		switching = mirror_switching
-		fired = mirror_fired
-		kind = mirror_fire_kind
-
-	mirror_fired = 0
-	figure.hold(id, switching)
-	figure.fired(fired, kind)
-	figure.carrying = is_carrying()
 
 
 ## Whether they are carrying a prop, wherever that is known: the gravity gun where this

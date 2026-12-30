@@ -54,7 +54,7 @@ func _ready() -> void:
 		sky_rules.drive(_weather, _seconds)
 	if GSSim.has(&"strike_bolts"):
 		_bolts = ClassDB.instantiate(&"GSSimStrikeBolts")
-		_bolts.call(&"configure", FLASH_SECONDS, LIGHT_ENERGY)
+		_bolts.configure(FLASH_SECONDS, LIGHT_ENERGY)
 	else:
 		push_error("no lightning drawn: gs-sim's library is missing or older than level 234")
 	if pooled:

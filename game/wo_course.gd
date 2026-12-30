@@ -30,20 +30,21 @@ func start_spot(seat: int, of: int) -> Array[Variant]:
 	return WoSpawnEdit.make_spot(self, seat, super(seat, of))
 
 
+## gs-sim's client frame, which waves the flags and lifts the crowd.
+var _view: Object = null
+
+
 func _process(delta: float) -> void:
 	if not draw_world:
 		return
 
 	excitement = maxf(excitement - COOL_PER_SECOND * delta, CALM)
 
-	for material in _crowd_materials:
-		material.set_shader_parameter(&"excite", excitement)
+	if _view == null and GSSim.has(&"wipeout_view"):
+		_view = ClassDB.instantiate(&"GSSimWipeoutView")
 
-	var t := float(Time.get_ticks_msec()) / 1000.0
-	for index in range(_flags.size()):
-		var flag := _flags[index]
-		if is_instance_valid(flag):
-			flag.rotation.y = 0.35 * sin(t * 2.3 + float(index) * 0.9)
+	if _view != null:
+		_view.crowd(_crowd_materials, _flags, excitement, float(Time.get_ticks_msec()) / 1000.0)
 
 
 func _build_dressing() -> void:

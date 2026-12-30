@@ -111,11 +111,12 @@ signal prop_shattered(at: Vector3, material: int)
 ## Whether the stage draws its sky and water. A client sets it.
 @export var draw_world: bool = false
 
+## What `GSSimWipeoutWatch.progress` says happened to a player.
+enum Seen { KNOCKED, LANDED, FELL, SENT, CROSSED, FINISHED }
+
 ## The players' after-moves in one gs-sim call.
 var _after := WoAfter.new()
 
-## gs-player-controller's roster walk, lent to every player while `native_walk` is on.
-var _roster_walk: RefCounted = null
 var prop_damage: GSPropDamage = null
 
 var match_node: GSMatch = null
@@ -150,6 +151,9 @@ var config_binder: GSGameConfigBinder = null
 
 ## The workbench's profile rows, made on first ask: the bridge's profile link must exist before the netcode seals, the workbench after.
 var profile_runtime: GSProfileRuntime = null
+
+
+static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "nobody is counted on a side")
 
 
 func ensure_runtime() -> GSProfileRuntime:
@@ -382,7 +386,6 @@ func _build_stage() -> void:
 	stage.tick_rate = tick_rate
 	stage.draw_world = draw_world
 	stage.authoritative = authoritative
-	stage.tile_margin_seconds = config.bot_tile_margin_seconds
 	stage.toy_rules = toy_rules
 	stage.gravity = config.gravity
 	stage.io_hooks = {"damage_fn": _io_damage, "move_fn": _io_move, "event_fn": _io_event}
@@ -798,14 +801,10 @@ func remove_player(player_id: StringName) -> void:
 
 	players.erase(player_id)
 	sides.erase(player_id)
-	_bot_route.erase(player_id)
-	_bot_racer.erase(player_id)
-	_bot_wait.erase(player_id)
-	_bot_runup.erase(player_id)
-	_bot_stuck.erase(player_id)
+	runners.forget(player_id)
 	player.queue_free()
 	if block_rules != null:
-		block_rules.call(&"forget", player_id)
+		block_rules.forget(player_id)
 	apply_pass_through()
 
 	if spectate != null:
@@ -843,11 +842,8 @@ func side_colour(side: int) -> Color:
 
 func players_on(side: int) -> Array[WoPlayer]:
 	var out: Array[WoPlayer] = []
-
-	for id: StringName in players:
-		if int(sides.get(id, 0)) == side:
-			out.append(players[id])
-
+	if _who != null:
+		out.assign(_who.on(players, sides, side))
 	return out
 
 
@@ -856,15 +852,7 @@ func alive_count() -> int:
 	if not authoritative and remote_alive >= 0:
 		return remote_alive
 
-	var total := 0
-
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-
-		if player.is_alive() and not player.watching:
-			total += 1
-
-	return total
+	return _watch.up(players.values()) if _watch != null else 0
 
 
 func finished_count() -> int:
@@ -1302,8 +1290,7 @@ func _place_on_start() -> void:
 
 		var spot := stage.start_spot(seat, ids.size())
 		player.place_at(spot[0], spot[1])
-		_bot_route[player.player_id] = 0
-		_bot_racer.erase(player.player_id)
+		runners.restart(self, player)
 
 		if spectate != null:
 			spectate.on_spawned(player.player_id)
@@ -1327,30 +1314,6 @@ func _set_phase(to: int) -> void:
 	GSLog.debug(CHANNEL, "the round changed phase", {"phase": Phase.keys()[to]})
 
 
-## The clock, and every decision it makes.
-func _advance_phase(delta: float) -> void:
-	if phase == Phase.IDLE:
-		return
-
-	phase_elapsed += delta
-
-	match phase:
-		Phase.COUNTDOWN:
-			if phase_elapsed >= countdown_length():
-				course_elapsed = 0.0
-				_set_phase(Phase.COURSE)
-		Phase.COURSE:
-			course_elapsed += delta
-
-			if _course_is_over():
-				_close_course()
-		Phase.HANDOVER:
-			if phase_elapsed >= config.handover_seconds:
-				_begin_finale()
-		Phase.FINALE:
-			_check_finale()
-
-
 ## The course's own clock: the document's, under the server's ceiling.
 ## [method course_limit] for a document not yet built, for drawing its weather.
 func course_limit_for(doc: Dictionary) -> float:
@@ -1363,20 +1326,12 @@ func course_limit() -> float:
 	return minf(asked, config.course_seconds) if asked > 0.0 else config.course_seconds
 
 
+## The phase clock and the round check, which run every tick, are gs-sim's.
+static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
+
+
 func _course_is_over() -> bool:
-	if course_elapsed >= course_limit():
-		return true
-
-	# Everybody across. "Nobody left on the course" is the same thing here: there is no way
-	# off a course but the finish, and a leaver is not on it.
-	for id: StringName in players:
-		var player := players[id] as WoPlayer
-		# Knocked out of the round is off the course too, or a round with an elimination in
-		# it always runs its clock out.
-		if not player.finished and not player.watching:
-			return false
-
-	return not players.is_empty()
+	return _clock != null and _clock.course_is_over(self, _watch)
 
 
 ## Which course of the round is running, from 1, for the HUD's "Course 2 of 3".
@@ -1574,47 +1529,6 @@ func _begin_finale() -> void:
 			player.health.invulnerable = false
 
 
-## Last side standing, or the clock.
-func _check_finale() -> void:
-	var standing: Dictionary = {}
-
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-
-		if player.watching or not player.is_alive():
-			continue
-
-		var side := int(sides.get(id, 0))
-		standing[side] = int(standing.get(side, 0)) + 1
-
-	if standing.size() == 1:
-		var side: int = standing.keys()[0]
-		_decide(side, "%s won the final death" % side_name(side))
-		return
-
-	if standing.is_empty():
-		_decide(0, "nobody survived the final death")
-		return
-
-	if phase_elapsed >= config.finale_seconds:
-		# The clock: the side with the most people up wins; a tie is a draw. Health would
-		# break more ties and would also reward hiding, which is the one thing the clock is
-		# there to stop.
-		var best := 0
-		var best_count := 0
-		var tied := false
-
-		for side: int in standing:
-			if int(standing[side]) > best_count:
-				best_count = int(standing[side])
-				best = side
-				tied = false
-			elif int(standing[side]) == best_count:
-				tied = true
-
-		_decide(0 if tied else best, "time" if tied else "%s outlasted everybody" % side_name(best))
-
-
 func _drop_props(sides_in: int, stream: GSRandomStream) -> void:
 	var areas := stage.drop_areas()
 
@@ -1758,14 +1672,18 @@ func _io_gun_phase() -> bool:
 
 
 func _arm_for_io_course() -> void:
-	if not authoritative or not _io_gun_phase():
-		return
+	if authoritative and _watch != null and _io_gun_phase():
+		var bare: PackedInt32Array = _watch.unarmed(players.values())
+		if not bare.is_empty():
+			_on_unarmed(bare)
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
 
-		if not player.watching and player.weapons == null:
-			var _armed := arm(player, IO_SIDEARM)
+## The players at [param bare] of the roster carry nothing on a course that is played with the gun.
+func _on_unarmed(bare: PackedInt32Array) -> void:
+	var everybody := players.values()
+
+	for seat in bare:
+		var _armed := arm(everybody[seat] as WoPlayer, IO_SIDEARM)
 
 
 func _disarm_all() -> void:
@@ -1786,25 +1704,42 @@ func _disarm(player: WoPlayer) -> void:
 
 
 func _advance_pickups() -> void:
-	if pickups.is_empty():
+	if pickups.is_empty() or _watch == null:
 		return
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
+	var near: PackedInt32Array = _watch.reached(players.values(), pickups.values(), PICKUP_REACH + 0.7)
 
-		if player.watching or not player.is_alive():
+	if not near.is_empty():
+		_on_pickups_reached(near)
+
+
+## Runners stand at guns that lie: [param near] is pairs of a seat and a pickup, in the roster's and the pickups' order.
+func _on_pickups_reached(near: PackedInt32Array) -> void:
+	var ids := pickups.keys()
+	var seats := players.values()
+	var armed := -1
+
+	for i in range(0, near.size(), 2):
+		var pickup_id: int = ids[near[i + 1]]
+
+		if near[i] == armed or not pickups.has(pickup_id):
 			continue
 
-		for pickup_id: int in pickups.keys():
-			var pickup: Dictionary = pickups[pickup_id]
+		var player: WoPlayer = seats[near[i]]
 
-			if player.controller.state.position.distance_to(pickup["at"]) > PICKUP_REACH + 0.7:
-				continue
+		if arm(player, (pickups[pickup_id] as Dictionary)["weapon"]):
+			armed = near[i]
+			pickups.erase(pickup_id)
+			pickup_taken.emit(pickup_id, player.player_id)
 
-			if arm(player, pickup["weapon"]):
-				pickups.erase(pickup_id)
-				pickup_taken.emit(pickup_id, player.player_id)
-				break
+
+## A player's movement command as a weapon command: fire, alt-fire and reload are the movement command's three spare
+## buttons; the slot is this game's own input message.
+func weapon_command_for(player: WoPlayer) -> GSWeaponCommand:
+	if _hands != null:
+		_hands.call(&"command", player)  # perf-lint: allow dynamic_call the library is optional
+
+	return player.weapon_command
 
 
 func _advance_weapons() -> void:
@@ -1814,17 +1749,15 @@ func _advance_weapons() -> void:
 	_arm_for_io_course()
 	weapon_layer.tick()
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
+	if _hands == null:
+		return
 
-		if player.weapons == null or not player.is_alive() or player.watching:
-			continue
+	var everybody: Array = players.values()  # perf-lint: allow untyped_array Dictionary.values()
+	var seats: PackedInt32Array = _hands.triggers(everybody)
 
-		# Carrying something is both hands: the trigger throws it, and the gun stays down.
-		if player.grab != null and player.grab.is_carrying():
-			continue
-
-		var outcome := player.weapons.simulate_tick(weapon_command_for(player), _tick)
+	for seat in seats:
+		var player: WoPlayer = everybody[seat]
+		var outcome := player.weapons.simulate_tick(player.weapon_command, _tick)
 
 		for shot in outcome.shots:
 			shot.attacker = player.entity_id
@@ -1841,127 +1774,86 @@ func _advance_weapons() -> void:
 			_note_hits(player, resolved)
 
 
-## A player's movement command as a weapon command: fire, alt-fire and reload are the
-## movement command's three spare buttons; the slot is this game's own input message.
-func weapon_command_for(player: WoPlayer) -> GSWeaponCommand:
-	var command := GSWeaponCommand.new()
-	var pending := player.controller.current_command
-
-	if pending == null:
-		return command
-
-	command.set_button(GSWeaponCommand.BUTTON_ATTACK, pending.is_pressed(GSFpsCommand.BUTTON_USER_0))
-	command.set_button(GSWeaponCommand.BUTTON_ALT, pending.is_pressed(GSFpsCommand.BUTTON_USER_1))
-	command.set_button(GSWeaponCommand.BUTTON_RELOAD, pending.is_pressed(GSFpsCommand.BUTTON_USER_2))
-	command.yaw = pending.yaw
-	command.pitch = pending.pitch
-	command.slot = player.wanted_slot
-	return command
-
-
-## Each player's hand: pick up what they look at, carry it, throw it on the trigger.
-## gs-props' gravity gun, server only: a prop is not predicted (two solvers diverge), so neither is carrying. The
-## grab is an edge (see [WoNetCommand]) so holding is one pick-up.
 func _advance_grabs(delta: float) -> void:
 	if phase != Phase.FINALE and phase != Phase.HANDOVER:
 		return
 
+	if _hands == null:
+		return
+
+	var everybody: Array = players.values()  # perf-lint: allow untyped_array Dictionary.values()
+	var asked: PackedInt32Array = _hands.grabs(everybody, phase == Phase.FINALE, delta)
+
+	for i in range(0, asked.size(), 2):
+		_on_hand_asked(everybody[asked[i]] as WoPlayer, asked[i + 1])
+
+
+## One rare thing [param player]'s hands do: see [enum Hand].
+func _on_hand_asked(player: WoPlayer, what: int) -> void:
 	var space := get_world_3d().direct_space_state if get_world_3d() != null else null
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-
-		if player.watching or not player.is_alive():
-			continue
-
-		if player.grab == null:
+	match what:
+		Hand.EMPTY:
 			player.grab = GSGravGun.new()
 			player.grab.spawner = props
 			player.grab.wielder = player.player_id
 			player.grab.reach = GRAB_REACH
 			player.grab.carry_distance = 2.2
 			player.grab.punt_impulse = config.throw_impulse
-
-		var pressed := player.wants_grab and not bool(player.get_meta(&"grab_held", false))
-		player.set_meta(&"grab_held", player.wants_grab)
-
-		var eyes := player.eye_position()
-		var aim := player.aim_direction()
-
-		if pressed:
-			if player.grab.is_carrying():
-				var _put := player.grab.drop()
-			elif space != null:
-				var _took := player.grab.pull(space, eyes, aim)
-
-		if not player.grab.is_carrying():
-			continue
-
-		player.grab.carry(eyes, aim, delta)
-
-		var pending := player.controller.current_command
-
-		if pending != null and pending.is_pressed(GSFpsCommand.BUTTON_USER_0) and phase == Phase.FINALE:
-			var thrown := player.grab.punt(space, eyes, aim)
+		Hand.DROP, Hand.LOST:
+			var _put := player.grab.drop()
+		Hand.PULL:
+			if space != null:
+				var _took := player.grab.pull(space, player.eye_position(), player.aim_direction())
+		Hand.THROW:
+			var thrown := player.grab.punt(space, player.eye_position(), player.aim_direction())
 
 			if thrown != null:
-				_thrown[thrown.instance_id] = {"by": player.player_id, "until": _tick + int(config.thrown_seconds * tick_rate)}
+				_thrown[thrown.instance_id] = {"prop": thrown, "by": player.player_id, "until": _tick + int(config.thrown_seconds * tick_rate)}
 
 
 ## A thrown prop that meets somebody hurts them, by its momentum, and knocks them back.
 func _watch_thrown() -> void:
-	if _thrown.is_empty() or combat == null:
+	if _thrown.is_empty() or combat == null or _watch == null:
 		return
 
-	for instance_id: int in _thrown.keys():
-		var entry: Dictionary = _thrown[instance_id]
-		var prop := props.get_prop(instance_id)
+	var seen: Array = _watch.thrown(players.values(), _thrown, _tick, config.throw_hurt_speed)
 
-		if prop == null or not prop.is_alive() or _tick > int(entry["until"]):
-			_thrown.erase(instance_id)
-			continue
+	for instance_id: int in seen[0]:
+		_thrown.erase(instance_id)
 
-		var body := prop.body()
+	var hits: PackedInt64Array = seen[1]
 
-		if body == null:
-			continue
+	for i in range(0, hits.size(), 2):
+		var instance_id := hits[i + 1]
+		_on_hit_by_thrown(players.values()[hits[i]], props.get_prop(instance_id), StringName(_thrown[instance_id]["by"]))
 
-		var speed := body.linear_velocity.length()
 
-		if speed < config.throw_hurt_speed:
-			continue
+## A prop [param by] threw touches [param player]: hurt and shoved, once in twenty ticks, and never by their own throw.
+func _on_hit_by_thrown(player: WoPlayer, prop: GSPropInstance, by: StringName) -> void:
+	var id := player.player_id
 
-		for id: StringName in players:
-			var player: WoPlayer = players[id]
+	if id == by or prop == null or not player.is_alive() or int(_thrown_hit.get(id, -1000)) > _tick - 20:
+		return
 
-			if player.watching or not player.is_alive() or id == StringName(entry["by"]):
-				continue
+	_thrown_hit[id] = _tick
+	var velocity := prop.body().linear_velocity
+	var speed := velocity.length()
+	var thrower: WoPlayer = players.get(by)
+	var damage := GSDamage.make(
+		thrower.entity_id if thrower != null else 0, player.entity_id,
+		prop.def.mass * speed * config.throw_damage_per_impulse, null
+	)
+	damage.point = player.controller.state.position + Vector3(0.0, 0.9, 0.0)
+	damage.direction = velocity.normalized()
+	damage.tick = _tick
+	damage.context = {"why": DIED_THROWN}
+	var _applied := combat.apply_damage(damage)
 
-			var middle := player.controller.state.position + Vector3(0.0, 0.9, 0.0)
-
-			if middle.distance_to(body.global_position) > 1.3:
-				continue
-
-			if int(_thrown_hit.get(id, -1000)) > _tick - 20:
-				continue
-
-			_thrown_hit[id] = _tick
-			var thrower: WoPlayer = players.get(StringName(entry["by"]))
-			var damage := GSDamage.make(
-				thrower.entity_id if thrower != null else 0, player.entity_id,
-				prop.def.mass * speed * config.throw_damage_per_impulse, null
-			)
-			damage.point = middle
-			damage.direction = body.linear_velocity.normalized()
-			damage.tick = _tick
-			damage.context = {"why": DIED_THROWN}
-			var _applied := combat.apply_damage(damage)
-
-			var shove := body.linear_velocity
-			shove.y = 0.0
-			player.controller.state.velocity += shove.normalized() * minf(speed * 0.6, 12.0) \
-				+ Vector3.UP * 4.0
-			player.controller.state.mode = GSFpsState.Mode.AIR
+	var shove := velocity
+	shove.y = 0.0
+	player.controller.state.velocity += shove.normalized() * minf(speed * 0.6, 12.0) + Vector3.UP * 4.0
+	player.controller.state.mode = GSFpsState.Mode.AIR
 
 
 func _on_prop_exploded(
@@ -2052,7 +1944,8 @@ func _step(delta: float) -> void:
 				body.simulate(_tick, delta)
 		return
 
-	_advance_phase(delta)
+	if _clock != null:
+		_clock.wipeout(self, delta, _watch)
 
 	if authoritative:
 		_advance_flashlights()
@@ -2062,9 +1955,7 @@ func _step(delta: float) -> void:
 
 	_drive_bots()
 
-	if config.native_walk and _roster_walk == null:
-		_roster_walk = WoPlayer.new_walk()
-	_after.step_roster(stage, players.values(), _roster_walk if config.native_walk else null, _tick, delta)
+	_after.step_roster(stage, players, _tick, delta)
 
 	_use_io()
 	# Progress first: a map teleport or kill in this tick must not take a runner who has just finished.
@@ -2100,10 +1991,8 @@ const TOY_BLAST_SPEED := 12.0
 func _advance_toys(delta: float) -> void:
 	if stage == null or stage.toys == null or stage.toys.count() == 0:
 		return
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-		_toy_push.add(player)
-	_toy_push.push(stage.toys)
+	if _watch != null:
+		_watch.push_toys(players.values(), stage.toys)
 	stage.toys.advance(delta)
 
 
@@ -2154,96 +2043,73 @@ func set_tick_rate(rate: int) -> bool:
 ## Falls, checkpoints and the finish: everything about a runner that is the server's to say.
 ## The fall is a height, not a trigger volume: something falling fast crosses a thin trigger between two ticks.
 func _watch_progress() -> void:
-	if stage == null or stage.doc.is_empty():
+	if stage == null or stage.doc.is_empty() or _watch == null:
 		return
 
-	stage.ask_zones(players.values())
-	var water := stage.water_height()
-	var racing := stage.is_course() and phase == Phase.COURSE
-	var seat := -1
+	var zones: Variant = stage.zones_native()
+	var flags := (1 if stage.is_course() and phase == Phase.COURSE else 0) | (2 if authoritative else 0) \
+		| (4 if zones != null and stage.zones_own else 0)
+	var seats := players.values()
+	var seen: PackedFloat64Array = _watch.progress(seats, stage, zones, stage.water_height(), flags)
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-		var feet := player.controller.state.position
-		seat += 1
+	for i in range(0, seen.size(), 3):
+		var player: WoPlayer = seats[int(seen[i])]
 
-		# The knock happens inside the player's own tick (see [WoPlayer]); this is where the
-		# server notices one happened, for the numbers.
-		if player.knocks > player.knocks_seen:
-			player.knocks_seen = player.knocks
+		match int(seen[i + 1]):
+			Seen.KNOCKED:
+				_on_course_knock(player)
+			Seen.LANDED:
+				var over := seen[i + 2] - config.fall_safe_height
+				if over > 0.0 and config.fall_damage_per_metre > 0.0:
+					var _charged := _hurt_on_course(player, over * config.fall_damage_per_metre, DIED_LANDED, Vector3.ZERO)
+			Seen.FELL:
+				_fell(player)
+			_:
+				# A blow above may have ended the course, or this player's.
+				if phase == Phase.COURSE and not player.finished:
+					_on_passed(player, int(seen[i + 1]), int(seen[i + 2]))
 
-			if progress != null:
-				progress.on_knocked(id)
 
-			# What the knock costs: on the course, by the authority, once a second at most (a ram holding somebody
-			# against its stop re-throws them every few ticks and killed a pinned stand-in in a second).
-			var hurt_since := _tick - player.knock_hurt_tick
-			if hurt_since >= tick_rate:
-				var amount := player.last_knock_speed * config.knock_damage_per_speed
-				if player.last_knock_struck:
-					amount = maxf(amount, config.strike_damage)
-				if _hurt_on_course(
-						player, amount, DIED_STRUCK if player.last_knock_struck else DIED_KNOCKED,
-						player.last_knock_direction):
-					player.knock_hurt_tick = _tick
-
-		_watch_landing(player, feet)
-
-		if feet.y < water or stage.kills(seat, feet):
-			_fell(player)
-			continue
-
-		if not racing or player.finished or phase != Phase.COURSE:
-			continue
-
-		# A teleport pad moves whoever is on it. The destination is not on a pad, so nobody is sent twice.
-		var sent := stage.sends(seat, feet)
-
-		if not sent.is_empty():
+## A runner reached the zone [param which] of kind [param what] (one of [enum Seen]).
+func _on_passed(player: WoPlayer, what: int, which: int) -> void:
+	match what:
+		Seen.SENT:
+			# A teleport pad moves whoever is on it. The destination is not on a pad, so nobody is sent twice.
+			var sent := stage.on_pad(which, player.controller.state.position)
+			if sent.is_empty():
+				return
 			player.place_at(sent[0] as Vector3, float(sent[1]))
 
 			# A stand-in carries on from the route point nearest where it was sent; the pad's own is far behind.
 			if player.is_bot:
-				_bot_route[player.player_id] = _route_after(sent[0] as Vector3)
-
-			continue
-
-		var crossed := stage.crosses(seat, feet)
-
-		if crossed > player.checkpoint:
-			player.checkpoint = crossed
-			checkpoint_reached.emit(id, crossed)
+				runners.sent(self, player.player_id, sent[0] as Vector3)
+		Seen.CROSSED:
+			player.checkpoint = which
+			checkpoint_reached.emit(player.player_id, which)
 			if config.checkpoint_heals and authoritative and player.health != null:
 				var _healed := player.health.heal(player.health.max_health)
+		Seen.FINISHED:
+			# A covered seat is not counted across: its client cannot see or move, so a carrier
+			# that took it over the line would give it a place (and points) it did not race for.
+			if can_be_harmed(player.player_id):
+				_finish(player)
 
-		# A covered seat is not counted across: its client cannot see or move, so a carrier
-		# that took it over the line would give it a place (and points) it did not race for.
-		if stage.finishes(seat, feet) and can_be_harmed(player.player_id):
-			_finish(player)
 
+## What a knock costs: on the course, by the authority, once a second at most (a ram holding somebody against its stop
+## re-throws them every few ticks and killed a pinned stand-in in a second).
+func _on_course_knock(player: WoPlayer) -> void:
+	if progress != null:
+		progress.on_knocked(player.player_id)
 
-## Hard landings: the height a player fell from before their feet found a deck, past
-## [member WoConfig.fall_safe_height], costs [member WoConfig.fall_damage_per_metre] a metre. The peak
-## is kept while in the air and forgotten on a fall into the water, which has its own rule.
-func _watch_landing(player: WoPlayer, feet: Vector3) -> void:
-	if not authoritative or player.controller == null:
+	if _tick - player.knock_hurt_tick < tick_rate:
 		return
 
-	var airborne := player.controller.state.mode != GSFpsState.Mode.GROUND
-
-	if airborne:
-		player.air_peak = maxf(player.air_peak, feet.y)
-		return
-
-	if player.air_peak == -INF:
-		return
-
-	var dropped := player.air_peak - feet.y
-	player.air_peak = -INF
-	var over := dropped - config.fall_safe_height
-
-	if over > 0.0 and config.fall_damage_per_metre > 0.0 and feet.y >= stage.water_height():
-		var _charged := _hurt_on_course(player, over * config.fall_damage_per_metre, DIED_LANDED, Vector3.ZERO)
+	var amount := player.last_knock_speed * config.knock_damage_per_speed
+	if player.last_knock_struck:
+		amount = maxf(amount, config.strike_damage)
+	if _hurt_on_course(
+			player, amount, DIED_STRUCK if player.last_knock_struck else DIED_KNOCKED, player.last_knock_direction):
+		player.knock_hurt_tick = _tick
 
 
 func _finish(player: WoPlayer) -> void:
@@ -2265,29 +2131,13 @@ func _finish(player: WoPlayer) -> void:
 
 
 ## What a stand-in does. On a course: follow the document's route, jump where it says, and
-## sometimes get it wrong. In a final death: get something in its hands and use it.
+## sometimes get it wrong. In a final death: get something in its hands and use it. All of it is
+## gs-sim's; a course that is a map's own world has no route, and [WoIoBot] steers there.
 func _drive_bots() -> void:
 	racer.mistakes = config.bot_mistakes
+	var mode := 0 if phase == Phase.IDLE or phase == Phase.COUNTDOWN else (2 if phase == Phase.FINALE else 1)
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-
-		if not player.is_bot or not player.is_alive():
-			continue
-
-		var command := GSFpsCommand.new()
-		command.yaw = player.controller.state.yaw
-		command.pitch = player.controller.state.pitch
-		(_racer_of(player)["aim"] as GSBotAim).view_from(command.yaw, command.pitch)
-
-		if player.watching or phase == Phase.IDLE or phase == Phase.COUNTDOWN:
-			pass
-		elif stage.is_course() and not player.finished:
-			_bot_run(player, command)
-		elif phase == Phase.FINALE:
-			_bot_fight(player, command)
-
-		player.controller.apply_command(command)
+	_drive_io(runners.run(self, mode))
 
 
 ## The stock death reactions plus this game's [constant FLING]. One list for both ends.

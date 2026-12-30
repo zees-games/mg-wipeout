@@ -1,5 +1,7 @@
 extends GSNetBehaviour
 
+const WoSeatWire := preload("wo_seat_wire.gd")
+
 ## What a prop replicates: where it is and how it is turned. Server-authoritative and never predicted: Godot's rigid-
 ## body solver is not reproducible across machines, so a predicted sky of crates would disagree within a second. A
 ## crate drawn about a snapshot behind is the right trade against a wrong one that snaps back.
@@ -17,14 +19,9 @@ func _register_net_vars() -> void:
 	replicate(&"net_rotation", GSNetVar.Type.QUATERNION).bits(9).interpolated()
 
 
-## Authority only. The body is moved by the physics server; this copies where it ended up
-## into the replicated properties.
+## Authority only: where the body is, onto the replicated fields. Each tick the bridge does it for all of them.
 func pull() -> void:
-	if not _drawable():
-		return
-
-	net_position = prop.global_position
-	net_rotation = prop.global_basis.get_rotation_quaternion()
+	WoSeatWire.on_body_registered(self)
 
 
 ## Whether this body can still be asked where it is. `is_inside_tree` as well as `is_instance_valid`: a round re-lays
@@ -39,11 +36,6 @@ func _drawable() -> bool:
 ## a mirrored chopper gave zero, and a late joiner was told every machine was at the origin.
 func replicated_position() -> Vector3:
 	return net_position
-
-
-func _net_simulate(_tick: int, _delta: float) -> void:
-	if identity != null and identity.is_authoritative:
-		pull()
 
 
 ## A mirrored prop, on a snapshot. Written straight to the node: nothing here is predicted,

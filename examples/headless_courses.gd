@@ -215,7 +215,7 @@ func _run_course(doc: Dictionary, risk: float = -1.0) -> void:
 			break
 
 		furthest = maxi(furthest, bot.checkpoint)
-		deepest = maxi(deepest, int(game._bot_route.get(bot.player_id, 0)))
+		deepest = maxi(deepest, game.runners.route_of(bot.player_id))
 
 		if bot.finished:
 			break

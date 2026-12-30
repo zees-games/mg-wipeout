@@ -91,13 +91,7 @@ func _test_instant_death() -> void:
 ## The fall: a curtain of water that pushes whoever is under it off the side while it pours,
 ## warns with drips first, and is a function of the tick like everything else.
 func _test_the_falls() -> void:
-	_section("a fall pours for its duty, warns first, and pushes off the side")
-	var spec := {"kind": "fall", "at": Vector3(0, 0, -20), "size": Vector3(6, 4.5, 1.2), "period": 3.0,
-		"duty": 0.4, "phase": 0.0, "push": 9.0, "yaw": 0.0}
-	_check(WoCourse.fall_on(spec, 0.5) and not WoCourse.fall_on(spec, 1.5) and WoCourse.fall_on(spec, 3.1),
-		"on for the first two fifths of each period, off for the rest")
-	_check(WoCourse.fall_warning(spec, 2.6) > 0.0 and WoCourse.fall_warning(spec, 1.5) == 0.0,
-		"its drips warn in the seconds before it comes down")
+	_section("a fall pours for its duty and pushes off the side")
 	var doc := WoCatalogue.practice()
 	(doc["pieces"] as Array).append({"kind": "fall", "at": [0, 0, -14], "size": [6, 4.5, 1.2], "period": 3.0,
 		"duty": 0.4, "push": 9.0})

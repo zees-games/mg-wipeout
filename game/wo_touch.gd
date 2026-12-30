@@ -148,7 +148,7 @@ func _crosshair() -> int:
 	var mask := 0
 	var physics: Object = game.get(&"physics")
 	if physics != null:
-		mask = int(physics.call(&"mask_of", [&"world", &"prop"]))
+		mask = int(physics.mask_of([&"world", &"prop"]))
 	return crosshair_kind(cam.global_position, -cam.global_basis.z, me, game, cam.get_world_3d().direct_space_state, mask)
 
 
@@ -206,10 +206,10 @@ static func _height(p: Node3D) -> float:
 static func _is_enemy(game: Object, me: Node, other: Node3D) -> bool:
 	if not bool(other.call(&"is_alive")) or bool(other.get(&"watching")):
 		return false
-	var mine := int(game.call(&"team_of", StringName(str(me.get(&"player_id")))))
-	var theirs := int(game.call(&"team_of", StringName(str(other.get(&"player_id")))))
+	var mine := int(game.team_of(StringName(str(me.get(&"player_id")))))
+	var theirs := int(game.team_of(StringName(str(other.get(&"player_id")))))
 	var config: Object = game.get(&"config")
-	var teams := config != null and bool(config.call(&"teams"))
+	var teams := config != null and bool(config.teams())
 	return not (teams and mine > 0 and mine == theirs)
 
 

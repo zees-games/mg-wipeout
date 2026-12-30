@@ -52,6 +52,8 @@ var gate_closed: bool = false:
 		_place_gate()
 
 var _ladders: Array[AABB] = []
+## [member _ladders] and the io world's together.
+var _all_ladders: Array[AABB] = []
 
 ## A one-life course (`doc["instant"]`): no start pen, the round starts at once. It keeps the finish arch,
 ## which an imported level's finish box otherwise leaves invisible.
@@ -62,6 +64,8 @@ var instant: bool = false
 ## and strikes as {tick, at, radius}, in game ticks. Empty is a calm course.
 var gusts: Array[Dictionary] = []
 var strikes: Array[Dictionary] = []
+## gs-sim's after-move, which holds the gusts and the strikes, or null without the library.
+var _weather: Object = ClassDB.instantiate(&"GSSimWipeoutAfter") if GSSim.has(&"wipeout_after") else null
 
 var _gate: StaticBody3D = null
 var _gate_rest: Transform3D = Transform3D.IDENTITY
@@ -118,7 +122,7 @@ func build(p_doc: Dictionary) -> GSResult:
 		_add_contact_shade()
 
 	if io != null:
-		io.index_movers()
+		io.setup_movers()
 		_drain_io_inbox()
 
 	pose_at_time(0.0)
@@ -145,6 +149,7 @@ func clear(keep_toys: bool = false) -> void:
 	drop_native_deck()
 	io = null
 	_ladders = []
+	_all_ladders = []
 	_by_collider.clear()
 	_screens.clear()
 	_flags.clear()
@@ -553,7 +558,7 @@ func _conveyor(spec: Dictionary, role: WoTextures.Role) -> StaticBody3D:
 	_add_box(body, size, role, false, true)
 
 	# Slats that run, client side, so the direction of the belt can be read off it. They are
-	# moved by [method _pose_piece] and are nothing but meshes.
+	# moved by gs-sim's course deck and are nothing but meshes.
 	var slats := Node3D.new()
 	slats.name = "Slats"
 	body.add_child(slats)
@@ -713,7 +718,7 @@ func _pusher(spec: Dictionary, role: WoTextures.Role) -> Node3D:
 
 
 ## A curtain of water or slime across the way: a sluice on two posts, the sheet, the drips that warn and the splash.
-## Meshes only: what counts is [method fall_on] and the volume [method _knock_fall] measures. The posts stand outside
+## Meshes only: what counts is the volume gs-sim's hazards measure. The posts stand outside
 ## the curtain's width.
 func _fall(spec: Dictionary) -> Node3D:
 	var root := Node3D.new()
@@ -768,7 +773,7 @@ const FALL_WATER := Color(0.55, 0.80, 0.98)
 static var _streaks: ImageTexture = null
 
 
-## A translucent, streaked, flowing surface; the streaks are scrolled by [method _pose_piece].
+## A translucent, streaked, flowing surface; the streaks are scrolled by gs-sim's course deck.
 static func _liquid(tint: Color, alpha: float) -> StandardMaterial3D:
 	if _streaks == null:
 		var image := Image.create(16, 64, false, Image.FORMAT_RGBA8)
@@ -881,15 +886,16 @@ func finish_arch() -> Node3D:
 
 ## The ladders' boxes in world space, for [GSFpsLadderMode].
 func ladder_boxes() -> Array[AABB]:
-	if io != null and io.world != null:
-		if _ladders.is_empty():
-			return io.world.ladder_boxes()
+	if io == null or io.world == null:
+		return _ladders
 
-		var all: Array[AABB] = _ladders.duplicate()
-		all.append_array(io.world.ladder_boxes())
-		return all
+	if _ladders.is_empty():
+		return io.world.ladder_boxes()
 
-	return _ladders
+	# Refilled rather than kept: a ladder of the map may ride a mover.
+	_all_ladders.assign(_ladders)
+	_all_ladders.append_array(io.world.ladder_boxes())
+	return _all_ladders
 
 
 func _read_ladders() -> void:
@@ -1149,33 +1155,13 @@ func is_stormy() -> bool:
 ## tick, like every obstacle, so a client predicts a gust exactly as the server pushes it.
 ## A gust eases in and out over its first and last second.
 func wind(tick: int) -> Vector3:
-	var out := Vector3.ZERO
-	for gust in gusts:
-		var from: int = gust["from"]
-		var to: int = gust["to"]
-		if tick < from or tick >= to:
-			continue
-		var ease := float(tick_rate)
-		var envelope := minf(1.0, minf(float(tick - from) / ease, float(to - tick) / ease))
-		var dir: Vector2 = gust["dir"]
-		out += Vector3(dir.x, 0.0, dir.y) * float(gust["strength"]) * envelope
-	return out
+	return _weather.wind(self, tick) if _weather != null else Vector3.ZERO
 
 
 ## A strike landing at [param tick] near [param feet]: the throw it gives (outward and up), or
 ## zero. Exact to the tick, so the knock is predicted like any other.
 func strike(feet: Vector3, tick: int) -> Vector3:
-	for bolt in strikes:
-		if int(bolt["tick"]) != tick:
-			continue
-		var at: Vector3 = bolt["at"]
-		var away := Vector3(feet.x - at.x, 0.0, feet.z - at.z)
-		var radius: float = bolt["radius"]
-		if away.length() > radius:
-			continue
-		var push := away.normalized() if away.length() > 0.05 else Vector3(1.0, 0.0, 0.0)
-		return push * 9.0 + Vector3(0.0, 8.0, 0.0)
-	return Vector3.ZERO
+	return _weather.strike(self, feet, tick) if _weather != null else Vector3.ZERO
 
 
 ## The strike landing at exactly [param tick], or an empty Dictionary. For drawing it.
@@ -1186,50 +1172,12 @@ func strike_at(tick: int) -> Dictionary:
 	return {}
 
 
-## Whether [param feet] are in a `kill` piece: a drowning as the water's, for a pit with a floor.
-func in_kill(feet: Vector3) -> bool:
-	for piece in pieces:
-		if str(piece["kind"]) != "kill":
-			continue
-
-		var spec: Dictionary = piece["spec"]
-		var size: Vector3 = spec["size"]
-		var local := _yaw_basis(float(spec["yaw"])).inverse() * (feet - (spec["at"] as Vector3))
-
-		if absf(local.x) <= size.x * 0.5 and absf(local.y) <= size.y * 0.5 and absf(local.z) <= size.z * 0.5:
-			return true
-
-	return false
-
-
 func water_height() -> float:
 	return _water
 
 
 func checkpoint_count() -> int:
 	return (doc.get("checkpoints", []) as Array).size()
-
-
-## Which checkpoint volume [param feet] is inside, or -1.
-func checkpoint_at(feet: Vector3) -> int:
-	var probe := feet + Vector3(0.0, 0.9, 0.0)
-	var checkpoints: Array = doc.get("checkpoints", [])
-
-	for index in range(checkpoints.size()):
-		var checkpoint: Dictionary = checkpoints[index]
-
-		if _inside(probe, checkpoint["at"], checkpoint["size"], float(checkpoint["yaw"])):
-			return index
-
-	return -1
-
-
-func in_finish(feet: Vector3) -> bool:
-	if not is_course():
-		return false
-
-	var finish: Dictionary = doc["finish"]
-	return _inside(feet + Vector3(0.0, 0.9, 0.0), finish["at"], finish["size"], float(finish["yaw"]))
 
 
 ## The finish as a world box, from half a metre below its floor to the top of its volume.
@@ -1240,14 +1188,6 @@ func finish_box() -> AABB:
 	var turned := int(roundf(float(finish["yaw"]) / 90.0)) % 2 != 0
 	var half := Vector3(size.z, size.y, size.x) * 0.5 if turned else size * 0.5
 	return AABB(Vector3(at.x - half.x, at.y - 0.5, at.z - half.z), Vector3(half.x * 2.0, size.y + 0.5, half.z * 2.0))
-
-
-## Whether [param point] is inside a box whose BOTTOM-centre is [param at]. Bottom-centre for a gate, because a mapper
-## places a checkpoint on the floor a player crosses it on.
-static func _inside(point: Vector3, at: Vector3, size: Vector3, yaw: float) -> bool:
-	var local := _yaw_basis(yaw).inverse() * (point - at)
-	return absf(local.x) <= size.x * 0.5 and local.y >= -0.5 and local.y <= size.y \
-		and absf(local.z) <= size.z * 0.5
 
 
 ## Where somebody restarts from after falling: the checkpoint they last crossed, or the start.

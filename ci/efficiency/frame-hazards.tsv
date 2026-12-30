@@ -4,8 +4,6 @@ game/wo_client.gd::_key::string_build	1
 game/wo_client.gd::_present_course::string_build	1
 game/wo_game.gd::_begin_handover::alloc_array	1
 game/wo_game.gd::_begin_handover::duplicate	1
-game/wo_game.gd::_check_finale::alloc_dict	1
-game/wo_game.gd::_check_finale::string_build	2
 game/wo_game.gd::_close_course::string_build	3
 game/wo_game.gd::_drop_props::alloc_array	1
 game/wo_game.gd::_finish::string_build	1
@@ -22,5 +20,4 @@ game/wo_hud.gd::_draw_progress::string_build	1
 game/wo_hud.gd::_phase_line::string_build	2
 game/wo_hud.gd::_process::string_build	4
 game/wo_hud.gd::ordinal::string_build	1
-game/wo_weather_view.gd::_sun::find_children	1
 tools/gate_shot.gd::_process::string_build	2

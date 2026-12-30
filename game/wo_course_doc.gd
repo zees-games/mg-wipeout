@@ -254,12 +254,12 @@ static func _route(doc: Dictionary) -> GSResult:
 			"walk": bool((entry as Dictionary).get("walk", false)),
 			"reach": float((entry as Dictionary).get("reach", 1.2)),
 			# Hold here until the way to the next point is clear of every hazard for as long as
-			# it takes to run it. See [method WoCourse.path_clear].
+			# it takes to run it. gs-sim's `route.rs` asks it.
 			"wait": bool((entry as Dictionary).get("wait", false)),
 			# With `wait`: how many further points the whole run must be clear for, not just the next.
 			"span": clampi(int((entry as Dictionary).get("span", 1)), 1, 16),
 			# And until something will be under the next point when a jump lands there — a
-			# mover, a turntable, a tile. See [method WoCourse.supported].
+			# mover, a turntable, a tile. gs-sim's `race.rs` asks it.
 			"board": bool((entry as Dictionary).get("board", false)),
 			# A point ON something that moves: standing on any carrier reaches it.
 			"ride": bool((entry as Dictionary).get("ride", false)),
@@ -271,7 +271,7 @@ static func _route(doc: Dictionary) -> GSResult:
 			"bounce": bool((entry as Dictionary).get("bounce", false)),
 			# A fork (format 2): the points of one way through it carry its number; 0 is the
 			# way everybody goes. A stand-in picks one branch where they start and skips
-			# the other's points. See [method WoCourse.route_next].
+			# the other's points. gs-sim's `route.rs` walks it.
 			"branch": maxi(int((entry as Dictionary).get("branch", 0)), 0),
 			# The faster way that is easier to fall off. Stand-ins take it by `wo_bot_risk`.
 			"risky": bool((entry as Dictionary).get("risky", false)),

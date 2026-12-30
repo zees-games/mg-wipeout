@@ -25,6 +25,9 @@ const CHASE_UP := 2.1
 @export var third_person: bool = false
 
 
+static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "the camera fades no other player's body")
+
+
 func _ready() -> void:
 	var host := WoSimHost.new()
 	if await host.run_client(self, host.server_args(GSGameSimHost.wanted_bots(offline_bots), config_file)):
@@ -764,14 +767,7 @@ func toggle_view() -> void:
 
 ## Everybody but this player, for the camera fade.
 func _other_players() -> Array:
-	var out: Array = []
-	if game == null:
-		return out
-	for id in game.players:
-		var other: Node3D = game.players[id]
-		if other != player and is_instance_valid(other):
-			out.append(other)
-	return out
+	return _who.others(game.players, player) if game != null and _who != null else []
 
 
 ## What the third-person and spectator cameras stop against: the course and the props.
@@ -844,36 +840,27 @@ func _drive_offline(_delta: float) -> void:
 	_drive_view_model(pending)
 
 
-## Puts this game's three buttons and the slot onto a command.
-func _stamp(command: GSFpsCommand) -> void:
-	if command == null:
-		return
+## gs-sim's client frame ([code]GSSimWipeoutView[/code]), and the two commands the drawn gun is given in turn: it
+## compares the one it gets with the one before.
+var _frame: Object = ClassDB.instantiate(&"GSSimWipeoutView") if GSSim.has(&"wipeout_view") else null
+var _gun_command := GSWeaponCommand.new()
+var _gun_command_last := GSWeaponCommand.new()
 
-	command.set_button(WoNetCommand.BUTTON_FIRE, _fire_held())
-	command.set_button(WoNetCommand.BUTTON_ALT, _alt)
-	command.set_button(WoNetCommand.BUTTON_RELOAD, _reloading)
+
+## Puts this game's three buttons onto a command.
+func _stamp(command: GSFpsCommand) -> void:
+	if _frame != null:
+		_frame.stamp(command, _fire_held(), _alt, _reloading)
 
 
 func _drive_view_model(command: GSFpsCommand) -> void:
-	if weapons == null or player == null:
+	if weapons == null or player == null or _frame == null:
 		return
 
-	var weapon_command := GSWeaponCommand.new()
-
-	if command != null:
-		weapon_command.set_button(
-			GSWeaponCommand.BUTTON_ATTACK, command.is_pressed(WoNetCommand.BUTTON_FIRE)
-		)
-		weapon_command.set_button(
-			GSWeaponCommand.BUTTON_ALT, command.is_pressed(WoNetCommand.BUTTON_ALT)
-		)
-		weapon_command.set_button(
-			GSWeaponCommand.BUTTON_RELOAD, command.is_pressed(WoNetCommand.BUTTON_RELOAD)
-		)
-		weapon_command.yaw = command.yaw
-		weapon_command.pitch = command.pitch
-
-	weapon_command.slot = _slot
+	var weapon_command := _gun_command_last
+	_gun_command_last = _gun_command
+	_gun_command = weapon_command
+	_frame.gun(command, weapon_command, _slot)
 
 	var _outcome := weapons.simulate_tick(weapon_command, game.round_number * 100000 + Engine.get_physics_frames())
 
@@ -988,39 +975,14 @@ func _process(delta: float) -> void:
 
 	# Drawn every FRAME from the controller's interpolated view, not once per tick: stepping physics at one rate and
 	# drawing at another advances the camera in bursts, which reads as jitter with every simulated number correct.
-	var state := player.controller.state
-	var pitch := deg_to_rad(state.pitch)
-	var yaw := deg_to_rad(state.yaw)
+	# The weapon's punch is added there, never to the command: the shot already went where the command pointed.
+	if _frame != null:
+		var rig: Node3D = _arm if _arm != null and is_instance_valid(_arm) else camera
+		var punch: Vector2 = weapons.view_punch() if weapons != null else Vector2.ZERO
+		var eye: PackedFloat64Array = _frame.eye(rig, player, punch, _rig_height)
 
-	var rig: Node3D = camera
-
-	if _arm != null and is_instance_valid(_arm):
-		rig = _arm
-
-	# The camera's half of the weapon's recoil. Added here rather than by the weapon,
-	# because this line writes the angles from scratch every frame and would undo it; and
-	# only here, never to the command — the shot already went where the command pointed.
-	if weapons != null:
-		var punch := weapons.view_punch()
-		pitch += deg_to_rad(punch.x)
-		yaw += deg_to_rad(punch.y)
-
-	rig.rotation = Vector3(pitch, yaw, 0.0)
-
-	# And the position from between the last two ticks: the node only moves on a tick, so the camera advanced in
-	# steps. `render_state` blends the last two by the engine's physics fraction. Written globally, because the tick
-	# writes the node and prediction reads it back.
-	var drawn := player.controller.render_state()
-	rig.global_position = drawn.position + Vector3(0.0, _rig_height, 0.0)
-
-	if weapons != null:
-		var speed := Vector2(state.velocity.x, state.velocity.z).length()
-		weapons.drive_view(
-			Vector2(state.yaw, state.pitch),
-			speed,
-			state.mode != GSFpsState.Mode.AIR,
-			state.crouch_fraction > 0.5
-		)
+		if weapons != null and not eye.is_empty():
+			weapons.drive_view(Vector2(eye[0], eye[1]), eye[2], eye[3] > 0.0, eye[4] > 0.0)
 
 	_present_effects(delta)
 
@@ -1050,11 +1012,8 @@ func _pose_stage() -> void:
 ## What a frame on a course adds: the countdown's beeps, the shake of a knock, the spin of a
 ## weapon on the floor.
 func _present_course(delta: float) -> void:
-	for pickup_id: int in _pickup_nodes:
-		var holder: Node3D = _pickup_nodes[pickup_id]
-
-		if is_instance_valid(holder):
-			holder.rotate_y(delta * 1.6)
+	if _frame != null and not _pickup_nodes.is_empty():
+		_frame.spin(_pickup_nodes, delta)
 
 	if game == null:
 		return
@@ -1099,7 +1058,7 @@ func _present_course(delta: float) -> void:
 
 
 func _present_effects(delta: float) -> void:
-	_present_flashlights(delta)
+	_present_flashlights()
 
 	# The ears are wherever the eyes are, which for somebody who is out is the spectator
 	# camera — so a player watching a team-mate hears what that team-mate hears.
@@ -1320,40 +1279,14 @@ static func present_frame(
 	if p_game == null:
 		return 0
 
-	var shown := 0
+	var native := WoRoundFrame.native
 
-	for key: StringName in p_game.players:
-		var body: WoPlayer = p_game.players[key]
+	if native == null:
+		return 0
 
-		if body == null or not is_instance_valid(body) or not body.is_inside_tree():
-			continue
-
-		var mine := body == own
-		var at := drawn_position(body, networked and not mine)
-		var colour := p_game.side_colour(p_game.team_of(key))
-
-		# And whoever a spectator is looking out of: a camera inside somebody's head draws the
-		# inside of their head.
-		if body.present_body((mine and first_person) or body == watched, at, colour, _figures):
-			shown += 1
-
-		# Every player's beacon, this client's own included — somebody who has been beaconed
-		# sees their ring and hears their ping too. After the interpolation, so a ring is
-		# placed where this frame draws them rather than where the last one did.
-		var _pinged := body.present_beacon(delta, at, mine)
-
-	var _posed := _figures.flush()
-	return shown
-
-
-## Where this frame draws [param body]. A player somebody else simulates (any [param remote] on a connected client) is
-## placed by the interpolator, as its controller never ticks here; one THIS process simulates has a node that moves
-## once a tick, and `render_state` blends the last two, which the camera is drawn from too.
-static func drawn_position(body: WoPlayer, remote: bool) -> Vector3:
-	if remote or body.controller == null:
-		return body.global_position
-
-	return body.controller.render_state().position
+	WoRoundFrame.colours(p_game)
+	# Every beacon too, this client's own included: placed after the interpolation, where this frame draws them.
+	return native.frame(p_game.players.values(), p_game.sides, own, watched, networked, first_person, delta, 0.0, _figures)
 
 
 ## The phone's buttons over the HUD, on a touch device only: the mouse buttons, grab and reload as the keyboard sets them.
@@ -1379,7 +1312,7 @@ func _build_touch() -> void:
 		WoTouch.CHAT: func(down: bool) -> void:
 			var window: Object = chat.get(&"window") if chat != null else null
 			if down and window != null and window.has_method(&"open"):
-				window.call(&"open"),
+				window.open(),
 	})
 	if platform != null:
 		WoTouch.cap_button_height(platform)

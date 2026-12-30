@@ -54,7 +54,7 @@ func throw_for(player_id: StringName) -> int:
 func tick() -> void:
 	if drops == null or not drops.is_authority or drops.count() == 0:
 		return
-	for player_id: StringName in game.players:
+	for player_id: StringName in drops.players_in_reach(game.players, 0.5, drops.rules.pickup_radius_for(null)):
 		var player: WoPlayer = game.players[player_id]
 		if player.weapons == null or not _may_carry(player):
 			continue

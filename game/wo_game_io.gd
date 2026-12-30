@@ -1,4 +1,4 @@
-extends "wo_game_bot_run.gd"
+extends "wo_game_runners.gd"
 
 ## What a map's own logic does to people on a course: hurts, falls, teleports, pushes, uses and shots.
 
@@ -16,26 +16,26 @@ signal player_fell(player_id: StringName, checkpoint: int)
 
 ## The last events an io world's map raised that nothing here plays (text, hints, scores), for
 ## `describe()` and the suites. Capped.
-var io_events: Array = []
+var io_events: Array[Variant] = []
 
 ## What the map's own logic did to people, for the suites: teleports, pushes, hurts.
-var io_log: Dictionary = {"teleports": 0, "pushes": 0, "hurts": 0, "uses": 0}
+var io_log: Dictionary[Variant, Variant] = {"teleports": 0, "pushes": 0, "hurts": 0, "uses": 0}
 
 ## Where the map teleported whom, in order: `{"body": WoPlayer, "to": Vector3}`. Capped.
-var io_teleported: Array = []
+var io_teleported: Array[Variant] = []
 
-var _io_bodies: Array = []
+var _io_bodies: Array[Variant] = []
 
 ## player id -> `{GSMapHurt: true}`: the hurt volumes a respawned body stands in, which do not hurt it until it
 ## has left them. A map's anti-camp volume (switched on 30 s in around its spawn) would otherwise kill each
 ## respawn in the same place, forever.
-var _hurt_grace: Dictionary = {}
+var _hurt_grace: Dictionary[Variant, Variant] = {}
 ## player id -> the [method io_body] a tick's step reuses. The volumes keep the bodies in them, never writing one.
-var _io_kept: Dictionary[StringName, Dictionary] = {}
+var _io_kept: Dictionary[Variant, Variant] = {}
 ## Whether a developer's own [method io_body] is asked every tick: 1 or 0, -1 before the first look.
 var _io_body_own := -1
 ## Where each protected body stood when its volumes were last tested: one that has not moved is in the same ones.
-var _hurt_grace_at: Dictionary[StringName, Vector3] = {}
+var _hurt_grace_at: Dictionary[Variant, Variant] = {}
 
 
 ## Whether [param player_id] may be damaged, eliminated or counted as across now: false while
@@ -52,52 +52,37 @@ func _step_io() -> void:
 
 	_io_bodies.clear()
 
+	if _hands == null:
+		return
 	if _io_body_own < 0:
 		_io_body_own = int(WoNative.overridden(self, "wo_game_io.gd", IO_BODY_HOOKS, "io bodies"))
 	if _io_kept.size() > players.size():
 		_io_kept.clear()
 
 	if phase == Phase.COURSE:
-		for id: StringName in players:
-			var player: WoPlayer = players[id]
+		if _io_body_own == 1:
+			_on_bodies_asked()
+		else:
+			_hands.bodies(players.values(), _io_kept, _io_bodies)
 
-			if player.is_alive() and not player.watching and not player.finished:
-				if _io_body_own == 1:
-					_io_bodies.append(io_body(player))
-				else:
-					_add_kept_body(id, player)
+	if not _hurt_grace.is_empty():
+		_hands.release(players, _hurt_grace, _hurt_grace_at)
 
-	_release_hurt_grace()
 	stage.io.step(_tick, _io_bodies)
 
 
-## Adds [method io_body] of [param player] to this tick's, made once and then moved: only where they stand changes.
-func _add_kept_body(id: StringName, player: WoPlayer) -> void:
-	if not _io_kept.has(id) or not is_same(_io_kept[id]["body"], player):
-		_io_kept[id] = io_body(player)
-
-	var body := _io_kept[id]
-	var tunables := player.controller.tunables
-	body["position"] = player.controller.state.position
-
-	if tunables != null:
-		body["height"] = tunables.stand_height
-		body["radius"] = tunables.radius
-
-	_io_bodies.append(body)
+## A developer's own [method io_body] answers for everybody on the course.
+func _on_bodies_asked() -> void:
+	for player: WoPlayer in players.values():
+		if player.is_alive() and not player.watching and not player.finished:
+			_io_bodies.append(io_body(player))
 
 
 ## The body a map's volumes and filters see for [param player]. On no Source team (0): a map's team filter then
 ## passes only what it names the other way round (Pauls' knife-round teleports are for terrorists, and sit on its
 ## start line); headless_io reports which filters turn a runner away.
 func io_body(player: WoPlayer) -> Dictionary:
-	var tunables := player.controller.tunables
-	return {
-		"id": String(player.player_id), "body": player, "position": player.controller.state.position,
-		"height": tunables.stand_height if tunables != null else 1.8,
-		"radius": tunables.radius if tunables != null else 0.35,
-		"kind": "player", "name": String(player.player_id), "class": "player", "team": 0,
-	}
+	return _hands.body_of(player) if _hands != null else {}
 
 
 ## The grab key as "use" on a course that runs its map's entities: an edge, and the first mover
@@ -108,31 +93,18 @@ func _use_io() -> void:
 
 	var space := get_world_3d().direct_space_state if get_world_3d() != null else null
 
-	if space == null:
+	if space == null or _hands == null:
 		return
 
-	for id: StringName in players:
-		var player: WoPlayer = players[id]
-		var pressed := player.wants_grab and not player.use_held
-		player.use_held = player.wants_grab
+	var everybody: Array[Variant] = players.values()
+	var pressed: PackedInt64Array = _hands.uses(everybody, space, IO_USE_REACH)
 
-		if not pressed or not player.is_alive() or player.watching or player.finished:
-			continue
-
-		var eyes := player.eye_position()
-		var query := PhysicsRayQueryParameters3D.create(eyes, eyes + player.aim_direction() * IO_USE_REACH)
-		query.collide_with_areas = false
-		query.exclude = [player.get_rid()]
-		var hit := space.intersect_ray(query)
-
-		if hit.is_empty():
-			continue
-
-		var mover := stage.io.mover_of((hit["collider"] as Object).get_instance_id())
+	for i in range(0, pressed.size(), 2):
+		var mover := stage.io.mover_of(pressed[i + 1])
 
 		if mover != null:
 			io_log["uses"] = int(io_log["uses"]) + 1
-			var _used := stage.io.world.io.use(mover.index, String(id))
+			var _used := stage.io.world.io.use(mover.index, String((everybody[pressed[i]] as WoPlayer).player_id))
 
 
 ## Spawn protection from the hurt volumes round [param player]'s feet, for as long as it stays in them.
@@ -153,39 +125,6 @@ func _protect_from_hurts(player: WoPlayer) -> void:
 
 	if not held.is_empty():
 		_hurt_grace[player.player_id] = held
-
-
-## Drops each protection whose body has left the volume it covered.
-func _release_hurt_grace() -> void:
-	if _hurt_grace.is_empty():
-		return
-
-	for id: StringName in _hurt_grace.keys():
-		var player: WoPlayer = players.get(id)
-
-		if player == null:
-			_hurt_grace.erase(id)
-			_hurt_grace_at.erase(id)
-			continue
-
-		var feet := player.controller.state.position
-
-		if _hurt_grace_at.get(id, Vector3.INF) == feet:
-			continue
-
-		_hurt_grace_at[id] = feet
-		var tall := player.controller.tunables.stand_height if player.controller.tunables != null else 1.8
-		var held: Dictionary = _hurt_grace[id]
-
-		for entity: Variant in held.keys():
-			var node: GSMapVolumeNode = held[entity]
-
-			if not node.volume.touches_column(feet, tall):
-				held.erase(entity)
-
-		if held.is_empty():
-			_hurt_grace.erase(id)
-			_hurt_grace_at.erase(id)
 
 
 func _io_damage(body: Variant, amount: float, _kind: String, attacker: Variant) -> void:
@@ -335,17 +274,7 @@ func _fell(player: WoPlayer) -> void:
 			var _healed := player.health.heal(player.health.max_health)
 
 	if player.is_bot:
-		_bot_route[player.player_id] = _route_after(player.controller.state.position)
-		var put_on := int((stage.route()[_bot_route[player.player_id]] as Dictionary).get("branch", 0)) \
-			if int(_bot_route[player.player_id]) < stage.route().size() else 0
-		if put_on != 0:
-			_racer_of(player)["branch"] = put_on
-		# Shaking it off: a person back on the deck looks round before running again.
-		var racing := _racer_of(player)
-		racing["pause_until"] = _tick + int(racer.value("recover") * float(racing["factor"]) * float(tick_rate))
-		racing["plan_index"] = -1
-		racing["backed_up"] = -1
-		racing["backup_until"] = 0
+		runners.fell(self, player.player_id, player.controller.state.position)
 
 	if progress != null:
 		progress.on_fell(player.player_id)

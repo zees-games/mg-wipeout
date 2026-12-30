@@ -493,7 +493,7 @@ func _map_end(game: WoGame, world: GSMapWorld, doc: Dictionary) -> void:
 			# 0.25 m volume): offer the body to the volume as it was put, the way a runner crossing it is.
 			if not stood.finished and end["kind"] == "arrival":
 				stood.place_at(Vector3(at.x, box.position.y + 0.05, at.z), 0.0)
-				node.step(world.io, [game.io_body(stood)])
+				node.step(world.io, [game.io_body(stood)], PackedInt32Array([0]))
 				await _steps(game, 3)
 			# Finished AND killed in one tick is the race a runner never meets (the finish box comes first on any route).
 			fired = stood.finished

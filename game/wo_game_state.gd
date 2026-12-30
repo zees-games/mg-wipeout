@@ -10,8 +10,14 @@ const WoProgress := preload("wo_progress.gd")
 const WoRacer := preload("wo_racer.gd")
 const WoSpawnEdit := preload("wo_spawn_edit.gd")
 
-## This tick's walkers against the toys, kept between ticks.
-var _toy_push := preload("wo_toy_push.gd").new()
+## The tick's questions about every player at once (`GSSimWipeoutWatch`); null without gs-sim, and nothing is seen.
+var _watch: Object = ClassDB.instantiate(&"GSSimWipeoutWatch") if GSSim.has(&"wipeout_watch") else null
+
+## Everybody's hands at once (`GSSimWipeoutHands`): the use key, the trigger, what is carried; null without gs-sim.
+var _hands: Object = ClassDB.instantiate(&"GSSimWipeoutHands") if GSSim.has(&"wipeout_hands") else null
+
+## What a row of the hands' tick asks for: a first gravity gun, a prop let go, reached for, thrown, or gone.
+enum Hand { EMPTY, DROP, PULL, THROW, LOST }
 
 ## The ragdoll reaction a knockout at low health gets: a flight, not a fall. This game's own
 ## entry on gs-player-char's stock set, on the server (which picks it) and on the client (which

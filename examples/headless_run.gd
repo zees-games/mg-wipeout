@@ -4,9 +4,9 @@ extends "headless_run_falls.gd"
 ## checks, the second being what matters: a script error aborts a section that has already announced itself, so every
 ## total was armed by raising it by one and watching the run fail.
 
-const SECTIONS := 45
+const SECTIONS := 44
 
-const CHECKS := 269
+const CHECKS := 259
 
 
 func _ready() -> void:
@@ -24,7 +24,6 @@ func _run() -> void:
 	_test_catalogue()
 	_test_delivery()
 	_test_the_weapon_art_is_vendored()
-	_test_formulas()
 	await _test_world_builds()
 	_test_client_finds_the_mesh()
 	await _test_the_gate()
@@ -238,50 +237,6 @@ func _scripts(dir_path: String) -> PackedStringArray:
 
 
 ## The formulas an obstacle is, checked where they are pure: no world, no physics.
-func _test_formulas() -> void:
-	_section("an obstacle is a function of the tick")
-	var mover := {"from": Vector3.ZERO, "to": Vector3(0, 0, -6), "period": 4.0, "phase": 0.0}
-	_check(is_zero_approx(WoCourse.mover_fraction(mover, 0.0)), "a mover starts at `from`")
-	_check(is_equal_approx(WoCourse.mover_fraction(mover, 2.0), 1.0), "and is at `to` half a period on")
-
-	var pusher := {"period": 2.0, "reach": 3.0, "duty": 0.35, "phase": 0.0, "at": Vector3.ZERO,
-		"size": Vector3.ONE, "yaw": 0.0}
-	_check(is_equal_approx(WoCourse.pusher_extension(pusher, 0.4), 1.0), "a pusher is out after its strike")
-	_check(is_zero_approx(WoCourse.pusher_extension(pusher, 1.8)), "and home for the rest, the window a player uses")
-
-	var tiles := {"kind": "tiles", "spec": {"period": 3.0, "down": 0.3, "seed": 5}}
-	var down := 0
-	var samples := 300
-
-	for i in range(samples):
-		if WoCourse.tile_down(tiles, 4, float(i) * 0.01):
-			down += 1
-
-	_check(absf(float(down) / float(samples) - 0.3) < 0.04,
-		"a tile is gone for its `down` share of the cycle", "%.2f" % (float(down) / float(samples)))
-	_check(WoCourse.tile_cycle(tiles["spec"], 1, 0.0) != WoCourse.tile_cycle(tiles["spec"], 2, 0.0),
-		"two tiles are at different points in the cycle")
-
-	# The tell: on for the last moments before a drop, and off the rest of the time.
-	var warned_before := 0
-	var warned_wrongly := 0
-
-	for i in range(1, samples):
-		var t := float(i) * 0.01
-		var warning := WoCourse.tile_warning(tiles["spec"], 4, t)
-
-		if WoCourse.tile_down(tiles, 4, t) and not WoCourse.tile_down(tiles, 4, t - 0.01) \
-				and WoCourse.tile_warning(tiles["spec"], 4, t - 0.02) > 0.0:
-			warned_before += 1
-
-		if warning > 0.0 and WoCourse.tile_down(tiles, 4, t):
-			warned_wrongly += 1
-
-	_check(warned_before > 0, "a tile warns just before it drops", "%d drops warned" % warned_before)
-	_check(warned_wrongly == 0, "and never while it is already gone")
-	_finished()
-
-
 func _test_world_builds() -> void:
 	_section("a world builds its course and puts everybody on the start pad")
 	var game := await _world()
@@ -707,8 +662,8 @@ func _test_the_racers() -> void:
 	a.is_bot = true
 	var b := game.add_player(&"u900011", "B")
 	b.is_bot = true
-	var fa := float(game._racer_of(a)["factor"])
-	var fb := float(game._racer_of(b)["factor"])
+	var fa := game.runners.factor_of(a.player_id)
+	var fb := game.runners.factor_of(b.player_id)
 	var spread := racer.value("variety")
 	_check(not is_equal_approx(fa, fb) and absf(fa - 1.0) <= spread + 0.001 and absf(fb - 1.0) <= spread + 0.001,
 		"two stand-ins are two runners: their own share of the mistakes", "%.2f and %.2f" % [fa, fb])
@@ -723,13 +678,13 @@ func _test_the_racers() -> void:
 	command.yaw = a.controller.state.yaw
 	var first := -1.0
 	var fastest := 0.0
-	var start := game._bot_now()
+	game.runners.tune(game)
+	var start := game._tick
 	for _i in range(TICK_RATE * 2):
 		var before := command.yaw
-		(game._racer_of(a)["aim"] as GSBotAim).view_from(command.yaw, command.pitch)
-		game._aim_bot(a, command, b)
+		var _fired := game.runners.aim_once(game, a.player_id, b.player_id, command)
 		if command.is_pressed(GSFpsCommand.BUTTON_USER_0) and first < 0.0:
-			first = game._bot_now() - start
+			first = float(game._tick - start) / TICK_RATE
 		fastest = maxf(fastest, absf(wrapf(command.yaw - before, -180.0, 180.0)) * TICK_RATE)
 		game._tick += 1
 	_check(first >= profile.reaction * 0.85 and fastest <= profile.turn_rate * 1.02,
@@ -1325,16 +1280,21 @@ func _test_the_machinery_is_heard() -> void:
 	_check(not standins.has("air_horn") and not standins.has("crowd_cheer"),
 		"ids with a packed file are not reported as stand-ins", str(standins))
 
-	# A frame landing exactly on the bottom of a hammer's swing (angle 0, phase 0 at t = 0)
-	# is one crossing, not two: into 0 and out of it. Armed by putting `signf` back.
-	var hammer := {"pivot": Vector3(0.0, 5.0, 0.0), "length": 4.0, "swing": 40.0, "period": 2.0, "phase": 0.0}
-	var ears := Vector3(0.0, 1.0, 2.0)
-	var bottom_audio := WoAudio.new()
-	add_child(bottom_audio)
-	var _set := bottom_audio.setup()
-	bottom_audio.listen_from(ears)
-	var through := bottom_audio._hear_pendulum(hammer, -0.02, 0.0, ears) + bottom_audio._hear_pendulum(hammer, 0.0, 0.02, ears)
-	bottom_audio.queue_free()
+	# A frame landing exactly on the bottom of a hammer's swing (phase 0, period 3: angle 0 at
+	# t = 1.5) is one crossing, not two: into 0 and out of it. The hammer is the only machine left.
+	var bottom := _machine_course("pendulum")
+	bottom["pieces"] = (bottom["pieces"] as Array).filter(func(piece: Dictionary) -> bool:
+		return str(piece.get("kind", "")) not in ["spinner", "pusher", "tiles", "fall"])
+	var game := await _world(Callable(), bottom)
+	var audio := WoAudio.new()
+	add_child(audio)
+	var _set := audio.setup()
+	var ears := _beside_a(game.stage, "pendulum")
+	audio.listen_from(ears)
+	var through := 0
+	for seconds: float in [1.48, 1.5, 1.52]:
+		through += audio.present_machinery(game.stage, seconds, ears)
+	audio.queue_free()
 	_check(through == 1, "and a frame exactly at the bottom of a swing whooshes once", "%d" % through)
 	_finished()
 

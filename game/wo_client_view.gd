@@ -22,6 +22,7 @@ const WoHud := preload("wo_hud.gd")
 const WoBlurb := preload("wo_blurb.gd")
 const WoPaths := preload("wo_paths.gd")
 const WoPlayer := preload("wo_player.gd")
+const WoRoundFrame := preload("wo_round_frame.gd")
 const WoTouch := preload("wo_touch.gd")
 
 const CHANNEL := "wo.client"
@@ -259,29 +260,7 @@ func _arm_locally(weapon_id: StringName = &"") -> void:
 	if camera == null:
 		return
 
-	view_model = ZeeViewModel.new()
-	view_model.name = "ViewModel"
-	camera.add_child(view_model)
-
-	weapons = ZeeWeaponRig.new()
-	weapons.catalogue = WoPlayer.weapon_catalogue()
-	weapons.name = "Weapons"
-	weapons.role = ZeeWeaponRig.Role.LOCAL
-	weapons.authority = false
-	weapons.tick_rate = game.tick_rate
-	# The held weapon lowers at every brush that stops the player, fences and clip included.
-	weapons.wall_extra_mask = player.controller.tunables.collision_mask if player.controller != null else 0
-	weapons.view_model_ref = GSNodeRef.of_path(view_model.get_path())
-	weapons.player_ref = GSNodeRef.of_path(player.get_path())
-	weapons.ads_rules = game.ads_rules
-	player.add_child(weapons)
-
-	var ready_now := weapons.setup()
-
-	if not ready_now.ok:
-		GSLog.warn(CHANNEL, "the view model would not set up", {
-			"why": ready_now.error.message,
-		})
+	if not _build_rig():
 		_disarm_locally()
 		return
 
@@ -321,6 +300,35 @@ func _give_locally(weapon_id: StringName) -> void:
 	var given := weapons.give(weapon_id)
 	if not given.ok:
 		GSLog.warn(CHANNEL, "the drawn rig refused a weapon", {"weapon": String(weapon_id), "why": given.error.message})
+
+
+## The hands on the camera and the rig that drives them, on this player. False, said once, when it would not set up.
+func _build_rig() -> bool:
+	weapons = ZeeWeaponRig.new()
+	weapons.role = ZeeWeaponRig.Role.LOCAL
+	weapons.authority = false
+	weapons.name = "Weapons"
+	weapons.tick_rate = game.tick_rate
+	weapons.ads_rules = game.ads_rules
+	weapons.catalogue = WoPlayer.weapon_catalogue()
+	# The held weapon lowers at every brush that stops the player, fences and clip included.
+	weapons.wall_extra_mask = player.controller.tunables.collision_mask if player.controller != null else 0
+	weapons.player_ref = GSNodeRef.of_path(player.get_path())
+
+	view_model = ZeeViewModel.new()
+	view_model.name = "ViewModel"
+	camera.add_child(view_model)
+	weapons.view_model_ref = GSNodeRef.of_path(view_model.get_path())
+	player.add_child(weapons)
+
+	var ready_now := weapons.setup()
+
+	if not ready_now.ok:
+		GSLog.warn(CHANNEL, "the view model would not set up", {
+			"why": ready_now.error.message,
+		})
+
+	return ready_now.ok
 
 
 func _disarm_locally() -> void:
