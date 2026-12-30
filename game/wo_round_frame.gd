@@ -12,7 +12,7 @@ const TEAMS := 64
 const SOLO := Vector3(0.137, 0.55, 0.85)
 ## What a developer's script may colour the sides by, and no such answers.
 const COLOUR_HOOKS: PackedStringArray = ["side_colour", "team_of"]
-const STOCK: Dictionary[StringName, Color] = {}
+const STOCK: Dictionary[Variant, Variant] = {}
 
 static var native: RefCounted = _make_native()
 static var _alone := GSHumanoidFigureBatch.new()
@@ -48,8 +48,8 @@ static func colours(game: Node) -> void:
 
 
 ## Everybody's colour as a developer's own hooks answer.
-static func _on_colours_asked(game: Node) -> Dictionary[StringName, Color]:
-	var painted: Dictionary[StringName, Color] = {}
+static func _on_colours_asked(game: Node) -> Dictionary[Variant, Variant]:
+	var painted: Dictionary[Variant, Variant] = {}
 
 	for key: StringName in game.players:
 		painted[key] = game.side_colour(game.team_of(key))
