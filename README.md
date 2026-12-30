@@ -179,5 +179,13 @@ Every game, its maps and its servers: [zeesgames.com](https://zeesgames.com).
 
 If you made one of these assets and want it removed, open an issue.
 
+## Documentation
+
+- [`docs/design.md`](docs/design.md): mg-smash-copter's platforms are a spring the server integrates and replicates, because what they do depends on who stands on them.
+- [`docs/history.md`](docs/history.md): Built in one session from mg-smash-copter's skeleton (module, services, wire, client, HUD, spectate, progress, avatars, figure, beacon), renamed...
+- [`docs/not-yet.md`](docs/not-yet.md): What this game does not do yet.
+- [`docs/soak.md`](docs/soak.md): ./game.sh soak [course] [minutes] runs tools/soak.tscn: four stand-ins (game/wo_racer.gd) racing one course in the real WoGame, driven by gs-bot's...
+- [`docs/stand-ins.md`](docs/stand-ins.md): Stand-ins run the document's route (route in mg-wipeout-maps) and make the mistakes a person makes.
+
 ## License
 MIT. See [LICENSE](LICENSE). The Kenney art is CC0, which is public domain.

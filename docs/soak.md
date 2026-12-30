@@ -1,3 +1,5 @@
+<p align="right"><a href="../README.md">← Back to README</a></p>
+
 # Bot soak
 
 `./game.sh soak [course] [minutes]` runs `tools/soak.tscn`: four stand-ins (`game/wo_racer.gd`) racing one course in the real `WoGame`, driven by gs-bot's `GSBotSoak` with gs-spawn's `GSSpawnWatch` for stuck and fell-out verdicts, ticked externally at 64 Hz. A map here is a course id from `courses/`. Rounds run back to back (no warm-up, intermission or weather); a bot counts as stuck only while the course is open and it has not finished. The report is `.godot/test-logs/soak-<course>.json` and one `SOAK {...}` line, and the exit code is 1 on failure. Knocks are not kills, so the kill check is off, and there is no navigation mesh, so off-nav and unreachable are off.
