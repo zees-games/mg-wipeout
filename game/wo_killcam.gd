@@ -7,6 +7,8 @@ extends Node
 const CHANNEL := "wo.killcam"
 const WoPlayer := preload("wo_player.gd")
 const WoWeaponIcons := preload("wo_weapon_icons.gd")
+## Nobody in a Wipeout replay rides anything.
+const NO_BUSES: Dictionary = {}
 
 ## Skip keys: the ones a runner's hands are on.
 const SKIP_ACTIONS: PackedStringArray = ["gs_fps_jump", "ui_cancel", "ui_accept"]
@@ -40,6 +42,9 @@ var _previous_camera: Camera3D = null
 var _framing: GSKillcamFraming = null
 var _base_fov: float = 75.0
 var _hidden: Dictionary = {}
+## How each figure stood before the replay; the next presented frame draws them again.
+var _touched: Dictionary = {}
+var _replay: Object = GSNativeHooks.make(&"GSSimRoundReplay", "the final killcam")
 
 
 func _ready() -> void:
@@ -63,18 +68,13 @@ func is_playing() -> bool:
 
 ## Records this frame, after every body is presented; while the replay runs it records only
 ## while the killcam waits for the frames after the kill.
+# native-twin: GSSimRoundReplay.record
 func frame() -> void:
+	if _replay == null or not players_fn.is_valid():
+		return
 	if is_playing() and killcam.state != GSKillcam.State.WAITING:
 		return
-	if not players_fn.is_valid():
-		return
-	var shot := {}
-	var all: Dictionary = players_fn.call()
-	for id: Variant in all:
-		var row := _state_of(all[id])
-		if not row.is_empty():
-			shot[String(id)] = row
-	var _kept := buffer.push_frame(now_fn.call(), shot)
+	var _kept := buffer.push_frame(now_fn.call(), _replay.record(players_fn.call(), null, false, 2))
 
 
 ## A kill this client was told about. Without a killer there is nobody to watch through.
@@ -128,14 +128,6 @@ func _player(key: String) -> WoPlayer:
 	return p as WoPlayer if p is WoPlayer and is_instance_valid(p) else null
 
 
-# [feet, yaw, pitch, alive]: where the controller had the body this frame.
-func _state_of(p: WoPlayer) -> Array:
-	if p == null or p.controller == null:
-		return []
-	var st := p.controller.state
-	return [st.position, st.yaw, st.pitch, p.is_alive() and not p.watching]
-
-
 func _on_started(_kill: Dictionary) -> void:
 	_previous_camera = get_viewport().get_camera_3d() if is_inside_tree() else null
 	if _previous_camera != null and _previous_camera != camera:
@@ -152,53 +144,26 @@ func _on_started(_kill: Dictionary) -> void:
 	GSLog.info(CHANNEL, "final killcam", killcam.describe())
 
 
+# native-twin: GSSimRoundReplay.pose
 func _apply(s: Dictionary) -> void:
-	var a: Dictionary = s["a"]
-	var b: Dictionary = s["b"]
-	var alpha: float = s["alpha"]
-	var killer_key := String(killcam.kill()["data"].get("killer", ""))
-	var victim_key := String(killcam.kill()["data"].get("victim", ""))
-	var behind := int(camera_mode_fn.call()) == GSKillViewRules.Camera.BEHIND
-	var eye := Transform3D.IDENTITY
-	var target: Variant = null
-	var seen := false
+	if _replay == null or not players_fn.is_valid():
+		return
+	var kill: Dictionary = killcam.kill()["data"]
+	var mode := int(camera_mode_fn.call())
 	if not camera.current:
 		camera.make_current()
-	for key: Variant in b:
-		var p := _player(String(key))
-		if p == null:
-			continue
-		var rb: Array = b[key]
-		var ra: Array = a.get(key, rb)
-		var feet: Vector3 = (ra[0] as Vector3).lerp(rb[0], alpha)
-		var yaw := rad_to_deg(lerp_angle(deg_to_rad(ra[1]), deg_to_rad(rb[1]), alpha))
-		var pitch := lerpf(ra[2], rb[2], alpha)
-		var alive: bool = rb[3] if alpha >= 0.5 else ra[3]
-		var speed := (ra[0] as Vector3).distance_to(rb[0]) * 60.0
-		if String(key) == killer_key:
-			eye = Transform3D(Basis.from_euler(Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0.0)), feet + Vector3(0.0, WoPlayer.EYE_HEIGHT, 0.0))
-			seen = true
-		elif victim_key != "" and String(key) == victim_key:
-			target = feet + Vector3(0.0, 1.2, 0.0)
-		# Behind the killer its own body is in shot, so it is drawn.
-		_place(p, feet, yaw, pitch, speed, alive and (String(key) != killer_key or behind))
-	if seen:
-		if _framing == null:
-			_framing = GSKillcamFraming.new(camera.get_world_3d() if is_inside_tree() else null, world_mask)
-		_framing.probe.collision_mask = world_mask
-		var v := _framing.place(int(camera_mode_fn.call()), eye, _base_fov, target, get_process_delta_time())
-		camera.global_transform = v["transform"]
-		camera.fov = v["fov"]
-
-
-func _place(p: WoPlayer, feet: Vector3, yaw: float, pitch: float, speed: float, shown: bool) -> void:
-	if p.figure == null:
+	var seen: Dictionary = _replay.pose(players_fn.call(), s, String(kill.get("killer", "")),
+			String(kill.get("victim", "")), mode == GSKillViewRules.Camera.BEHIND, _touched, NO_BUSES, Callable(), 2)
+	var posed: Array = seen["posed"]
+	GSHumanoidFigureBatch.animate_all(posed[1], posed[2], posed[3])
+	if seen["eye"] == null:
 		return
-	p.figure.visible = shown
-	if not shown:
-		return
-	p.figure.set_motion({"on_floor": true, "aim": deg_to_rad(pitch)})
-	p.figure.pose(feet, deg_to_rad(yaw), speed)
+	if _framing == null:
+		_framing = GSKillcamFraming.new(camera.get_world_3d() if is_inside_tree() else null, world_mask)
+	_framing.probe.collision_mask = world_mask
+	var v := _framing.place(mode, seen["eye"], _base_fov, seen["target"], get_process_delta_time())
+	camera.global_transform = v["transform"]
+	camera.fov = v["fov"]
 
 
 func _on_finished(skipped: bool) -> void:
@@ -206,6 +171,7 @@ func _on_finished(skipped: bool) -> void:
 		if is_instance_valid(n):
 			(n as Object).set(&"visible", _hidden[n])
 	_hidden.clear()
+	_touched.clear()
 	if _previous_camera != null and is_instance_valid(_previous_camera):
 		_previous_camera.make_current()
 	_previous_camera = null
