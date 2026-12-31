@@ -1,6 +1,6 @@
 ![Wipeout banner](https://raw.githubusercontent.com/zees-games/mg-wipeout/main/docs/banner.png)
 
-A 3D multiplayer game for [Godot 4](https://godotengine.org/), built on [GameSpice](https://gamespice.net): players race across obstacle courses built over water: sweeping arms, big balls, rolling logs, swinging hammers and floors that drop away. Fall in and you go back to your last checkpoint. If more than one player (or team) makes it to the finish, they fight it out in a random arena with props and weapons until one is left standing. This is inspired by the obstacle-course game shows on TV!
+A 3D multiplayer game for [Godot 4.7+](https://godotengine.org/), built on [GameSpice](https://gamespice.net): players race across obstacle courses built over water: sweeping arms, big balls, rolling logs, swinging hammers and floors that drop away. Fall in and you go back to your last checkpoint. If more than one player (or team) makes it to the finish, they fight it out in a random arena with props and weapons until one is left standing. This is inspired by the obstacle-course game shows on TV!
 
 **This project and the assets under it are COMPLETELY OPEN SOURCE**. You are free to use, modify, and distribute them under the terms of the MIT license. The only thing not open source is the back-end web infrastructure. So if you opt into using your own authentication backend instead of integrating with GameSpice, you will need to build and integrate your own back-end infrastructure.
 
@@ -19,7 +19,7 @@ Offline practice course against bots, captured on 2026-12-28.
 
 Download the bundle from the [Releases page](https://github.com/zees-games/mg-wipeout/releases). It needs nothing but Godot: every addon is already inside, copied at a pinned commit. Bundles are attached from the next release on; until the Releases page lists a `-bundle.zip`, use the developer path below.
 
-1. Install [Godot 4.7](https://godotengine.org/download).
+1. Install [Godot 4.7+](https://godotengine.org/download).
 2. Download `mg-wipeout-<version>-bundle.zip` and unzip it.
 3. In Godot, choose Import, pick `project.godot` in the unzipped folder, and press play. The first open imports every asset, which takes a few minutes.
 
@@ -35,7 +35,7 @@ A plain `git clone` of this repository does not run on its own: the addons are s
 
 ### For developers: GameSpice bootstrap
 
-You need [Godot 4.7](https://godotengine.org/download). The game is built from many GameSpice addons, each in its own repository, so the easiest way to get everything is [gs-bootstrap](https://github.com/gamespice-platform/bootstrap). It clones every project and links the addons into each one:
+You need [Godot 4.7+](https://godotengine.org/download). The game is built from many GameSpice addons, each in its own repository, so the easiest way to get everything is [gs-bootstrap](https://github.com/gamespice-platform/bootstrap). It clones every project and links the addons into each one:
 
 ```bash
 git clone https://github.com/gamespice-platform/bootstrap.git
