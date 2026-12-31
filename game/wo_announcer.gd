@@ -150,6 +150,13 @@ func on_round_over(won: bool, decided: bool) -> void:
 
 
 ## Once a frame: the clock running down, and the leaders on the big screens.
+func hurry() -> void:
+	_hurried = true
+	if audio != null:
+		var _said := audio.say(WoAudio.VOICE_HURRY)
+	_say("TEN SECONDS LEFT!", true)
+
+
 func tick() -> void:
 	if game == null or game.phase != WoGame.Phase.COURSE:
 		return
@@ -163,10 +170,7 @@ func tick() -> void:
 	var left := game.seconds_left()
 
 	if not _hurried and left <= HURRY_SECONDS and left > 0.0:
-		_hurried = true
-		if audio != null:
-			var _said := audio.say(WoAudio.VOICE_HURRY)
-		_say("TEN SECONDS LEFT!", true)
+		hurry()
 
 
 ## What the big screens show: LIVE, the course's clock and the first three in the race.

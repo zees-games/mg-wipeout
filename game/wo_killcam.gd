@@ -44,6 +44,11 @@ var _base_fov: float = 75.0
 var _hidden: Dictionary = {}
 ## How each figure stood before the replay; the next presented frame draws them again.
 var _touched: Dictionary = {}
+var _client: Node = null
+var _figures: RefCounted = null
+var _framing_class := GSKillcamFraming
+var _camera_stage: RefCounted = GSKillcamHost.stage
+var _view: Object = GSNativeHooks.make(&"GSSimWipeoutView", "the final killcam")
 var _replay: Object = GSNativeHooks.make(&"GSSimRoundReplay", "the final killcam")
 
 
@@ -55,7 +60,8 @@ func _ready() -> void:
 		return WoWeaponIcons.shared.menu_texture(StringName(id))
 	add_child(killcam)
 	killcam.started.connect(_on_started)
-	killcam.frame_drawn.connect(_apply)
+	if _view != null:
+		killcam.frame_drawn.connect(_view.apply_replay.bind(self))
 	killcam.finished.connect(_on_finished)
 	camera = Camera3D.new()
 	camera.name = "KillcamCamera"
@@ -70,14 +76,10 @@ func is_playing() -> bool:
 ## while the killcam waits for the frames after the kill.
 # native-twin: GSSimRoundReplay.record
 func frame() -> void:
-	if _replay == null or not players_fn.is_valid():
-		return
-	if is_playing() and killcam.state != GSKillcam.State.WAITING:
-		return
-	var _kept := buffer.push_frame(now_fn.call(), _replay.record(players_fn.call(), null, false, 2))
+	if _view != null:
+		GSSimWipeoutView.replay_frame(self)
 
 
-## A kill this client was told about. Without a killer there is nobody to watch through.
 func note_kill(killer: String, victim: String, cause: String, weapon_id: String = "") -> void:
 	if killer == "":
 		return
@@ -144,26 +146,8 @@ func _on_started(_kill: Dictionary) -> void:
 	GSLog.info(CHANNEL, "final killcam", killcam.describe())
 
 
-# native-twin: GSSimRoundReplay.pose
-func _apply(s: Dictionary) -> void:
-	if _replay == null or not players_fn.is_valid():
-		return
-	var kill: Dictionary = killcam.kill()["data"]
-	var mode := int(camera_mode_fn.call())
-	if not camera.current:
-		camera.make_current()
-	var seen: Dictionary = _replay.pose(players_fn.call(), s, String(kill.get("killer", "")),
-			String(kill.get("victim", "")), mode == GSKillViewRules.Camera.BEHIND, _touched, NO_BUSES, Callable(), 2)
-	var posed: Array = seen["posed"]
+func _animate(posed: Array) -> void:
 	GSHumanoidFigureBatch.animate_all(posed[1], posed[2], posed[3])
-	if seen["eye"] == null:
-		return
-	if _framing == null:
-		_framing = GSKillcamFraming.new(camera.get_world_3d() if is_inside_tree() else null, world_mask)
-	_framing.probe.collision_mask = world_mask
-	var v := _framing.place(mode, seen["eye"], _base_fov, seen["target"], get_process_delta_time())
-	camera.global_transform = v["transform"]
-	camera.fov = v["fov"]
 
 
 func _on_finished(skipped: bool) -> void:

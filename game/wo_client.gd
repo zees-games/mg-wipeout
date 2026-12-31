@@ -567,6 +567,8 @@ var _killcam_camera: int = GSKillViewRules.Camera.EYE
 func _build_killcam() -> void:
 	killcam = WoKillcam.new()
 	killcam.name = "FinalKillcam"
+	killcam._client = self
+	killcam._figures = _frame_figures
 	killcam.players_fn = func() -> Dictionary: return game.players if game != null else {}
 	killcam.seconds_fn = func() -> float: return game.config.killcam_seconds if game != null else 0.0
 	killcam.camera_mode_fn = func() -> int: return _killcam_camera
@@ -790,7 +792,7 @@ func _on_view_rules_changed() -> void:
 ## compares the one it gets with the one before.
 var _frame: Object = ClassDB.instantiate(&"GSSimWipeoutView") if GSSim.has(&"wipeout_view") else null
 var _round_frame: RefCounted = WoRoundFrame.native
-var _frame_figures := _figures
+var _frame_figures: RefCounted = _make_frame_figures()
 var _behaviour := GSWeaponBehaviour
 var _roam_binding := WoBindings.ROAM
 var _free_cam_type := GSSpectatorFreeCam
@@ -949,6 +951,17 @@ func spectate_step(direction: int) -> void:
 
 ## Everybody's figure of one frame, posed in one native call at the end of [method present_frame].
 static var _figures := GSHumanoidFigureBatch.new()
+
+
+static func _make_frame_figures() -> RefCounted:
+	var batch := GSHumanoidNativeLegs.batch()
+	var steps := GSHumanoidNativeSteps.shared()
+	if batch == null or steps == null:
+		return _figures
+	batch.configure(steps, GSHumanoidFigure, GSHumanoidAssets, GSHumanoidFrames,
+		GSHumanoidFigureFrame, GSHumanoidNativeClips, GSHumanoidNativeRig,
+		GSHumanoidNativeMind.STATES, GSHumanoidClips.HIT, GSHumanoidFigure.BLEND_OUT)
+	return batch
 
 
 ## Everything a frame draws that a tick does not: the netcode's interpolation (nothing else calls
