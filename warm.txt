@@ -471,7 +471,6 @@ addons/gs_player_char/nodes/gs_humanoid_legs.gd
 addons/gs_player_char/nodes/gs_humanoid_native_clips.gd
 addons/gs_player_char/nodes/gs_humanoid_native_legs.gd
 addons/gs_player_char/nodes/gs_humanoid_own_view.gd
-addons/gs_player_char/nodes/gs_humanoid_pose_record.gd
 addons/gs_player_char/nodes/gs_humanoid_stride.gd
 addons/gs_player_char/nodes/gs_humanoid_turn_limit.gd
 addons/gs_player_char/nodes/gs_player_body_break.gd
@@ -710,7 +709,6 @@ addons/gs_weapon/view/gs_weapon_span_job.gd
 addons/gs_weather/core/gs_weather_config.gd
 addons/gs_weather/core/gs_weather_doc.gd
 addons/gs_weather/core/gs_weather_schedule.gd
-addons/gs_weather/runtime/gs_weather_bolt.gd
 addons/gs_weather/runtime/gs_weather.gd
 addons/zee_weapons/art/zee_art_listing.gd
 addons/zee_weapons/art/zee_art_provider.gd
