@@ -18,11 +18,6 @@ func _init() -> void:
 	channel = "wo.figure"
 
 
-## A carried prop holds the arms out whatever the hand holds.
-func _forced_hold() -> int:
-	return GSHumanoidFigure.Hold.GUN if carrying else HOLD_FROM_WEAPON
-
-
 func describe() -> Dictionary:
 	var out := super()
 	out["carrying"] = carrying

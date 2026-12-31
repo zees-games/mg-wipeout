@@ -26,23 +26,6 @@ static func make() -> GSMatchRules:
 	return rules
 
 
-func _round_outcome(
-	_scoreboard: GSScoreboard,
-	_teams: GSTeamManager,
-	_elapsed_sec: float
-) -> Outcome:
-	if not decision_fn.is_valid():
-		return Outcome.NONE
-
-	var decision: Dictionary = decision_fn.call()
-
-	if bool(decision.get("decided", false)):
-		return Outcome.CUSTOM
-
-	# Only the backstop clock is left to the parent: there is no score limit to reach.
-	return super._round_outcome(_scoreboard, _teams, _elapsed_sec)
-
-
 func _round_winner(_scoreboard: GSScoreboard, _teams: GSTeamManager) -> int:
 	if not decision_fn.is_valid():
 		return 0
