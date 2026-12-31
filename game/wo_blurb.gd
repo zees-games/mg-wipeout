@@ -1,4 +1,4 @@
-extends Label
+extends GSSimWipeoutBlurb
 
 ## A course's one-paragraph introduction, top left: wrapped to a fixed share of the screen, outlined, gone after a few seconds.
 
@@ -56,12 +56,3 @@ func layout() -> void:
 	position = r.position
 	size = Vector2(r.size.x, 0.0)
 	custom_minimum_size = Vector2(r.size.x, 0.0)
-
-
-func _process(delta: float) -> void:
-	if _left <= 0.0:
-		return
-	_left -= delta
-	modulate.a = clampf(_left, 0.0, 1.0)
-	if _left <= 0.0:
-		visible = false
