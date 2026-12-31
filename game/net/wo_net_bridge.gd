@@ -110,6 +110,7 @@ var avatar_fn: Callable = Callable()
 var _entities: Node = null
 
 ## session id -> [WoPlayerNet].
+var _event_type := WoEvent
 var _packet_type := WoNetCommand
 var _seat_wire: Object = WoSeatWire.seat
 var _scale := GSFpsNetSync
@@ -240,10 +241,7 @@ func _wire_server() -> void:
 	game.props.removed.connect(_on_prop_removed)
 	game.round_began.connect(_on_round_began)
 	# To the shooter alone: a hit marker is that player's business.
-	game.hit_landed.connect(func(id: StringName, point: Vector3, killed: bool, headshot: bool) -> void:
-		var hit_peer := peer_for_player(session_of(id))
-		if hit_peer > 0:
-			_tell(hit_peer, WoEvents.Kind.HIT, WoEvents.write_hit(point, killed, headshot)))
+	game.hit_landed.connect(game._watch.hit_landed.bind(self))
 	game.round_over.connect(_on_round_over)
 	game.phase_changed.connect(_on_phase_changed)
 	game.player_died.connect(_on_player_died)

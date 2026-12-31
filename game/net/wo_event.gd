@@ -8,6 +8,7 @@ const NAME := &"wo.event"
 const KIND_BITS := 5
 const MAX_BODY := 4096
 
+var _kind_limit: int = WoEvents.Kind.size()
 var kind: int = 0
 var body: PackedByteArray = PackedByteArray()
 
