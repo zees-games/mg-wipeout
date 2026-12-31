@@ -2,6 +2,10 @@ extends RefCounted
 
 const WoGame := preload("../wo_game.gd")
 
+## The longest part of a round the clock carries, seconds, and its bits.
+const CLOCK_MAX := 1800.0
+const CLOCK_BITS := 15
+
 ## The wire format for everything that is not a snapshot or an input. Nothing checks that encoders and decoders are
 ## inverses, so `headless_net` round-trips every one. `STAGE` carries the normalised course document whole, deflated
 ## (see [WoCourseDoc]); nothing on a course is replicated after that, since obstacles are a function of the tick.
