@@ -270,7 +270,7 @@ func _wire_identity() -> void:
 ## `player_for`, never the hub by a key made here: the hub keys by a scoped profile key only admission knows, so
 ## `u<session>` finds nobody. Duck-typed (no gs-platform is a configuration).
 func _avatar_for(session_id: int) -> GSAvatar:
-	var session := server.session_by_userid(session_id) if server != null else null
+	var session: GSClientSession = server.session_by_userid(session_id) if server != null else null
 	var platform: Object = server.modules.get_module("platform") \
 		if server != null and server.modules != null else null
 
@@ -288,7 +288,7 @@ func _avatar_for(session_id: int) -> GSAvatar:
 
 func _on_profile(event: GSEvent) -> void:
 	var session_id := event.get_int("userid")
-	var session := server.session_by_userid(session_id) if server != null else null
+	var session: GSClientSession = server.session_by_userid(session_id) if server != null else null
 	var link := bridge as WoNetBridge
 
 	if session == null or link == null:
@@ -583,7 +583,7 @@ func _build_vote(world: WoGame) -> void:
 		elif server != null:
 			server.broadcast_message(line)
 	vote.is_admin_fn = func(voter: StringName) -> bool:
-		var session := server.session_by_userid(String(voter).to_int()) if server != null else null
+		var session: GSClientSession = server.session_by_userid(String(voter).to_int()) if server != null else null
 		return session != null and session.has_permission(GSAdminFlags.CHANGEMAP)
 	vote.ballot_fn = func(state: Dictionary) -> void:
 		if server == null:
@@ -596,7 +596,7 @@ func _build_vote(world: WoGame) -> void:
 				&"", "", float(state.get("seconds", -1.0)), COURSE_BALLOT_TOPIC, data
 			))
 	vote.people_fn = func(voter: StringName) -> Dictionary:
-		var session := server.session_by_userid(String(voter).to_int()) if server != null else null
+		var session: GSClientSession = server.session_by_userid(String(voter).to_int()) if server != null else null
 
 		if session == null:
 			return {}
@@ -712,7 +712,7 @@ func _wire_progress(world: WoGame) -> void:
 	# and a restart; see [WoProgress].
 	if world.progress != null:
 		world.progress.durable_key_fn = func(id: StringName) -> String:
-			var session := server.session_by_userid(WoNetBridge.session_of(id)) \
+			var session: GSClientSession = server.session_by_userid(WoNetBridge.session_of(id)) \
 				if server != null else null
 			return String(stats_feed.key_for(session)) if session != null and stats_feed != null else ""
 

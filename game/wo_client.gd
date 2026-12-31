@@ -837,7 +837,7 @@ func toggle_roam() -> void:
 		bridge.ask_roam()
 		return
 
-	var res := game.spectate.toggle_roam(player.player_id)
+	var res: GSResult = game.spectate.toggle_roam(player.player_id)
 
 	if not res.ok and chat != null:
 		chat.notice(res.error.message)
@@ -871,7 +871,7 @@ func spectate_step(direction: int) -> void:
 	if game == null or game.spectate == null or player == null:
 		return
 
-	var moved := game.spectate.step(player.player_id, direction)
+	var moved: GSResult = game.spectate.step(player.player_id, direction)
 
 	if not moved.ok and chat != null:
 		chat.notice(moved.error.message)

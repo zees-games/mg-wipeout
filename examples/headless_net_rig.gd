@@ -122,7 +122,7 @@ func _make_manager(server: bool, scope: StringName, peer_id: int, parent: Node, 
 func _on_server_send(method: StringName, peer_id: int, payload: PackedByteArray) -> void:
 	# Only while a section listens: a decode on the client's registry counts what it skips.
 	if method == &"event" and _listening:
-		var decoded := _client_net.messages.decode(GSNetReader.new(payload), 1, false)
+		var decoded: GSResult = _client_net.messages.decode(GSNetReader.new(payload), 1, false)
 		if decoded.ok and decoded.value is WoEvent:
 			_sent_events.append([peer_id, (decoded.value as WoEvent).kind])
 

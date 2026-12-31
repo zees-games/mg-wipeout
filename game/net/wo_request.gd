@@ -10,7 +10,7 @@ const NAME := &"wo.request"
 const KIND_BITS := 4
 const MAX_BODY := 256
 
-const _kind_limit := WoEvents.Ask.size()
+var _kind_limit: int = WoEvents.Ask.size()
 var kind: int = 0
 var body: PackedByteArray = PackedByteArray()
 

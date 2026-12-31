@@ -809,7 +809,7 @@ func _test_free_roam() -> void:
 	_check(game.spectate.toggle_roam(id).ok and not game.spectate.is_roaming(id), "the key again goes back to a player")
 
 	var _off := game.spectate_rules.set_cvar("mp_freeroam", "0")
-	var refused := game.spectate.toggle_roam(id)
+	var refused: GSResult = game.spectate.toggle_roam(id)
 	_check(not refused.ok and refused.error.code == GSError.CODE_FORBIDDEN and not game.spectate.is_roaming(id),
 		"mp_freeroam 0 refuses it")
 	var _on := game.spectate_rules.set_cvar("mp_freeroam", "1")

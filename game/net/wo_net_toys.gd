@@ -48,7 +48,7 @@ func _toy_entity(toy: GSPropBody, parent: Node, net_id: int) -> WoToyNet:
 	identity.owner_peer_id = 0
 	identity.authority = GSNetIdentity.Authority.SERVER
 	at.add_child(identity)
-	var registered := net.registry.register(identity, net_id, net.clock.tick, net.config)
+	var registered: GSResult = net.registry.register(identity, net_id, net.clock.tick, net.config)
 	if not registered.ok:
 		GSLog.warn(CHANNEL, "could not replicate a toy", {"toy": _toy_nets.size(), "error": str(registered.error)})
 		for node: Node in [behaviour, identity]:
