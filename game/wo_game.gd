@@ -233,6 +233,7 @@ func _ready() -> void:
 		GSLog.error(CHANNEL, "the configuration is not usable", {"why": valid.error.message})
 		return
 
+	GSSimWipeoutWatch.attach_world(self)
 	_round_seed = config.seed_value
 	racer = WoRacer.new(GSBotSettings.of(self))
 	racer.mistakes = config.bot_mistakes
@@ -1848,13 +1849,6 @@ func _on_prop_exploded(
 		var _applied := combat.apply_damage(damage)
 		player.controller.state.velocity += damage.direction * force * falloff * 0.0035 \
 			+ Vector3.UP * falloff * 4.5
-
-
-func _physics_process(delta: float) -> void:
-	if not authoritative or match_node == null or external_tick:
-		return
-
-	simulate(delta)
 
 
 ## One tick, counted by this world. What an offline client and the suite use.

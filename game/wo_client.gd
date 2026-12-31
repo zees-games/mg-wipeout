@@ -33,6 +33,8 @@ func _ready() -> void:
 	if await host.run_client(self, host.server_args(GSGameSimHost.wanted_bots(offline_bots), config_file)):
 		return
 	_sim_host = host if host.up else null
+	if _frame != null:
+		_frame.attach_client(self)
 	# First, before anything can be drawn: the course arrives after this node is in the tree.
 	# The platform puts the loading cover up, held until the player exists and the camera is
 	# current, and finds the link.
@@ -784,91 +786,15 @@ func _on_view_rules_changed() -> void:
 			_place_camera()
 
 
-## The sampled command, on a connected client, once per tick the clock says has passed. Offline this does nothing and
-## the world ticks itself: a connected client's local player is simulated by the PREDICTOR from the command that was
-## sent, and a second sample would predict something else.
-func _physics_process(delta: float) -> void:
-	if _offline:
-		_drive_offline(delta)
-		return
-
-	if net == null or not net.is_running() or bridge == null:
-		return
-
-	# Covered: the clock below still advances, only the sampling waits, so the mouse does not
-	# pile up a turn behind the cover and the server sees an idle body until it lifts.
-	var move := _sampler.sample(delta) if _sampler != null and not _covered() else GSFpsCommand.new()
-	_stamp(move)
-
-	if is_roaming():
-		# The roaming spectator flies a camera and does not walk the dead body about.
-		move.move = Vector2.ZERO
-		move.buttons = 0
-
-	# The clock says how many ticks this frame is worth (almost always one at the server's rate). Snapshots read
-	# since the last frame are reconciled before the clock moves: the replay runs to the clock's tick, and after
-	# `advance` that is a tick `predict_tick` has yet to simulate, so it was played twice.
-	net.flush_reconcile()
-
-	var ticks := net.clock.advance(delta)
-
-	# Each pass is its own tick. `advance` has already moved the clock by all of them, so `input_tick()` is the LAST
-	# on every pass: a two-tick frame sent the second twice and the first never, and the predictor's replay stopped
-	# at the hole. Arithmetic here, not a new gs-net call, so a pack runs on any client shell.
-	for i in range(ticks):
-		if not net.clock.is_synced():
-			continue
-
-		bridge.client_tick(net.clock.input_tick() - (ticks - 1 - i), move, _slot, _grab)
-
-	_drive_view_model(move)
-
-
-## Offline the world samples for itself; what is left is the buttons this file owns.
-func _drive_offline(_delta: float) -> void:
-	if player == null or player.sampler == null:
-		return
-
-	var pending := player.controller.current_command
-
-	if pending != null:
-		_stamp(pending)
-		player.wanted_slot = _slot
-
-	player.wants_grab = _grab
-
-	_drive_view_model(pending)
-
-
 ## gs-sim's client frame ([code]GSSimWipeoutView[/code]), and the two commands the drawn gun is given in turn: it
 ## compares the one it gets with the one before.
 var _frame: Object = ClassDB.instantiate(&"GSSimWipeoutView") if GSSim.has(&"wipeout_view") else null
+var _round_frame: RefCounted = WoRoundFrame.native
+var _frame_figures := _figures
+var _behaviour := GSWeaponBehaviour
+var _roam_binding := WoBindings.ROAM
 var _gun_command := GSWeaponCommand.new()
 var _gun_command_last := GSWeaponCommand.new()
-
-
-## Puts this game's three buttons onto a command.
-func _stamp(command: GSFpsCommand) -> void:
-	if _frame != null:
-		_frame.stamp(command, _fire_held(), _alt, _reloading)
-
-
-func _drive_view_model(command: GSFpsCommand) -> void:
-	if weapons == null or player == null or _frame == null:
-		return
-
-	var weapon_command := _gun_command_last
-	_gun_command_last = _gun_command
-	_gun_command = weapon_command
-	_frame.gun(command, weapon_command, _slot)
-
-	var _outcome := weapons.simulate_tick(weapon_command, game.round_number * 100000 + Engine.get_physics_frames())
-
-	var busy := weapon_command.is_pressed(GSWeaponCommand.BUTTON_ATTACK) \
-		or weapon_command.is_pressed(GSWeaponCommand.BUTTON_RELOAD) \
-		or weapons.arsenal.is_reloading() or weapons.arsenal.is_switching()
-	_drawn_quiet = 0.0 if busy else _drawn_quiet + 1.0 / float(maxi(game.tick_rate, 1))
-	var _corrected := correct_drawn()
 
 
 ## Seconds the drawn gun must be quiet before the server's count may overwrite it: longer than a
@@ -947,134 +873,18 @@ func _on_hit(point: Vector3, killed: bool, headshot: bool) -> void:
 	fx.call(&"play_body_hit", point, point - from)
 
 
-func _process(delta: float) -> void:
-	_pose_stage()
-	_sync_touch()
-
-	var _shown := present_frame(
-		net, game, player, not third_person, delta, -1.0, _watched_through_eyes()
-	)
-
-	_present_course(delta)
-
-	if announcer != null:
-		announcer.tick()
-
-	if killcam != null:
-		killcam.hide_while_playing = [hud]
-		killcam.frame()
-
-	if camera == null or player == null:
-		return
-
-	# [b]Before the rig, and instead of it.[/b] The rig below hangs the camera off the
-	# player's own node, and a player who is out is a body at the kill height.
-	if _drive_spectator_camera():
-		_present_effects(delta)
-		return
-
-	# Drawn every FRAME from the controller's interpolated view, not once per tick: stepping physics at one rate and
-	# drawing at another advances the camera in bursts, which reads as jitter with every simulated number correct.
-	# The weapon's punch is added there, never to the command: the shot already went where the command pointed.
-	if _frame != null:
-		var rig: Node3D = _arm if _arm != null and is_instance_valid(_arm) else camera
-		var punch: Vector2 = weapons.view_punch() if weapons != null else Vector2.ZERO
-		var eye: PackedFloat64Array = _frame.eye(rig, player, punch, _rig_height)
-
-		if weapons != null and not eye.is_empty():
-			weapons.drive_view(Vector2(eye[0], eye[1]), eye[2], eye[3] > 0.0, eye[4] > 0.0)
-
-	_present_effects(delta)
-
-
-## Poses the course for this FRAME, between two ticks. The arms and movers are a function of time, so the client draws
-## them at the exact fraction through a tick, which no snapshot could give. The local prediction poses the course back
-## at its tick before every simulated tick (see [WoController]), so this never moves what a tick is swept against.
-func _pose_stage() -> void:
-	if game == null or game.stage == null or game.stage.doc.is_empty():
-		return
-
-	var tick := float(game.current_tick())
-	var alpha := Engine.get_physics_interpolation_fraction()
-
-	if net != null and net.is_running():
-		tick = float(net.clock.tick)
-		# At the alpha your own player is drawn at (see `present_frame`), so a clock slip moves course and player
-		# together; at the engine's fraction a rider on a mover slid against it. By name, for an older shell's dot-
-		# net.
-		if net.clock.has_method(&"render_alpha"):
-			alpha = float(net.clock.call(&"render_alpha"))
-
-	_stage_seconds = (tick + alpha) / float(maxi(game.tick_rate, 1))
-	game.stage.pose_at_time(_stage_seconds)
-
-
-## What a frame on a course adds: the countdown's beeps, the shake of a knock, the spin of a
-## weapon on the floor.
-func _present_course(delta: float) -> void:
-	if _frame != null and not _pickup_nodes.is_empty():
-		_frame.spin(_pickup_nodes, delta)
-
-	if game == null:
-		return
-
-	if game.phase == WoGame.Phase.COUNTDOWN:
-		var second := int(ceilf(game.seconds_left()))
-
-		if second != _beeped and second <= 3 and second > 0:
-			_beeped = second
-
-			if audio != null:
-				var _heard := audio.on_countdown()
-
-			if announcer != null:
-				announcer.on_count(second)
-
-			if hud != null:
-				hud.shout("%d" % second, 0.9)
-	else:
-		_beeped = -1
-
-	if player == null:
-		return
-
-	# Every knock this client's own player took — predicted, so it is felt the tick it
-	# happens. A knock is the one moment on a course the screen should move by itself.
-	if player.knocks < _knocks_seen:
-		_knocks_seen = player.knocks
-
-	if player.knocks > _knocks_seen:
-		_knocks_seen = player.knocks
-
-		if audio != null:
-			var _heard := audio.on_knock(player.global_position)
-
-		if announcer != null:
-			announcer.on_knock(true)
-
-		if game.effects != null and camera != null:
-			game.effects.viewer_position = camera.global_position
-			game.effects.shake_at(&"knock", player.global_position, 10.0)
-
-
-func _present_effects(delta: float) -> void:
-	_present_flashlights()
-
+func _present_audio(delta: float, at: Vector3) -> void:
 	# The ears are wherever the eyes are, which for somebody who is out is the spectator
 	# camera — so a player watching a team-mate hears what that team-mate hears.
 	if audio != null:
-		audio.listen_from(camera.global_position)
+		audio.listen_from(at)
 		audio.keep_walkers(game.players.values())
 		if audio.ambient != null and game.physics != null:
-			audio.ambient.follow_roof(delta, camera.global_position, camera.get_world_3d().direct_space_state, game.physics.mask_of([&"world"]))
+			audio.ambient.follow_roof(delta, at, camera.get_world_3d().direct_space_state, game.physics.mask_of([&"world"]))
 
 		# The machinery, from the time the course was drawn at this frame.
 		if game.stage != null and not game.stage.doc.is_empty() and _stage_seconds >= 0.0:
-			var _machines := audio.present_machinery(game.stage, _stage_seconds, camera.global_position)
-
-	if game.effects != null:
-		game.effects.viewer_position = camera.global_position
-		game.effects.advance(delta)
+			var _machines := audio.present_machinery(game.stage, _stage_seconds, at)
 
 
 ## Whether the camera is this player's own eye (first person, not watching anybody).
@@ -1086,73 +896,6 @@ func _eye_is_ours() -> bool:
 func is_spectating() -> bool:
 	return player != null and game != null and game.spectate != null \
 		and game.spectate.is_spectating(player.player_id)
-
-
-## The player whose eyes this camera is behind, so their body is not drawn around it.
-func _watched_through_eyes() -> WoPlayer:
-	if not is_spectating():
-		return null
-
-	var mode := game.spectate.mode_of(player.player_id)
-
-	if mode != GSSpectatorView.Mode.FIRST_PERSON and mode != GSSpectatorView.Mode.FREEZE_CAM:
-		return null
-
-	return game.players.get(StringName(game.spectate.watching(player.player_id)))
-
-
-## Puts the camera where [WoSpectate] says, and takes it back when a round starts. It leaves the player's node while
-## they watch (the chase arm undoes a global transform under it); `_place_camera` hands it back. Once a FRAME, like the
-## rig, or it would step at the tick rate.
-func _drive_spectator_camera() -> bool:
-	if not is_spectating():
-		if camera.get_parent() == self:
-			_place_camera()
-
-			if view_model != null and is_instance_valid(view_model):
-				view_model.visible = true
-
-		if hud != null:
-			hud.set_watching("")
-
-		return false
-
-	if camera.get_parent() != self:
-		camera.get_parent().remove_child(camera)
-		add_child(camera)
-		camera.current = true
-
-		if _arm != null and is_instance_valid(_arm):
-			_arm.queue_free()
-			_arm = null
-
-	# A view model left on is somebody else's gun drawn in front of the camera.
-	if view_model != null and is_instance_valid(view_model):
-		view_model.visible = false
-
-	# Chase and death cameras pulled out of the course by gs-spectate, given the level.
-	var manager: GSSpectatorManager = game.spectate.manager
-	if manager != null and manager.camera_world == null and game.physics != null:
-		manager.camera_world = camera.get_world_3d()
-		manager.camera_mask = _level_mask()
-
-	var where := game.spectate.camera_for(player.player_id)
-
-	if game.spectate.is_roaming(player.player_id):
-		where = _fly_free_camera()
-	else:
-		_free_cam = null
-
-	# Identity is gs-spectate's "no answer" — a target it could not find. Holding the last
-	# frame is better than a camera at the world origin.
-	if where != Transform3D.IDENTITY:
-		camera.global_transform = where
-
-	if hud != null:
-		game.spectate.roam_key = _key(WoBindings.ROAM)
-		hud.set_watching(game.spectate.line_for(player.player_id))
-
-	return true
 
 
 ## The free-roam key: into a free camera while out, and back onto a player from it. On a
@@ -1265,28 +1008,9 @@ static func present_frame(
 	alpha: float = -1.0,
 	watched: WoPlayer = null
 ) -> int:
-	var networked := p_net != null and p_net.is_running()
-
-	if networked:
-		p_net.interpolate_frame(alpha)
-
-	# Your own player is drawn at the clock's render alpha, not the engine's fraction: the clock stretches its ticks
-	# while settling on the server, so at the engine's fraction the eye stood still one frame and moved double the
-	# next. By name both ways, for older shells. Null offline.
-	if own != null and own.controller != null:
-		own.controller.set(&"render_clock", p_net.clock if networked else null)
-
-	if p_game == null:
-		return 0
-
-	var native := WoRoundFrame.native
-
-	if native == null:
-		return 0
-
-	WoRoundFrame.colours(p_game)
-	# Every beacon too, this client's own included: placed after the interpolation, where this frame draws them.
-	return native.frame(p_game.players.values(), p_game.sides, own, watched, networked, first_person, delta, 0.0, _figures)
+	return GSSimWipeoutView.present(
+		p_net, p_game, own, first_person, delta, alpha, watched, WoRoundFrame.native, _figures
+	)
 
 
 ## The phone's buttons over the HUD, on a touch device only: the mouse buttons, grab and reload as the keyboard sets them.
@@ -1329,12 +1053,6 @@ func _touch_ignores(position: Vector2) -> bool:
 ## True while the touch controls may act: alive, playing, not under the cover.
 func touch_live() -> bool:
 	return player != null and player.is_alive() and not is_spectating() and not _covered()
-
-
-## The overlay rests while a menu, the chat box or the cover is up; the gun in hand sets auto-fire.
-func _sync_touch() -> void:
-	if _touch != null:
-		_touch.sync(_covered() or (platform != null and platform.is_input_blocked()), weapons.current_def() if weapons != null and weapons.arsenal != null else null)
 
 
 ## Fire: the mouse, or a thumb (or auto-fire) on the overlay's fire button.

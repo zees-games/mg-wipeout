@@ -34,21 +34,10 @@ func start_spot(seat: int, of: int) -> Array[Variant]:
 var _view: Object = null
 
 
-func _process(delta: float) -> void:
-	if not draw_world:
-		return
-
-	excitement = maxf(excitement - COOL_PER_SECOND * delta, CALM)
-
+func _build_dressing() -> void:
 	if _view == null and GSSim.has(&"wipeout_view"):
 		_view = ClassDB.instantiate(&"GSSimWipeoutView")
-
-	if _view != null:
-		_view.crowd(_crowd_materials, _flags, excitement, float(Time.get_ticks_msec()) / 1000.0)
-
-
-func _build_dressing() -> void:
-	set_process(true)
+		_view.attach_course(self, COOL_PER_SECOND, CALM)
 	excitement = CALM
 	var dressing: Array = doc.get("dressing", [])
 	var crowd := {"bodies": [], "seed": 1}

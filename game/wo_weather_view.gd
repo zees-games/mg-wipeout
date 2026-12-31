@@ -47,6 +47,7 @@ func _init(rules: GSSkyRules = null) -> void:
 
 
 func _ready() -> void:
+	GSSimWipeoutWatch.attach_weather(self)
 	_weather = GSWeather.new()
 	_weather.name = "Rain"
 	add_child(_weather)
@@ -83,23 +84,6 @@ static func doc_for(course: WoCourse) -> Dictionary:
 		doc["wind"] = {"vector": [dir.x * 3.0, 0.0, dir.y * 3.0], "gust": 0.8, "gust_period": 7.0}
 	return doc
 
-
-# native-twin: GSSimStrikeBolts.step
-func _process(delta: float) -> void:
-	if stage == null or not is_instance_valid(stage):
-		return
-
-	var now := int(tick_fn.call()) if tick_fn.is_valid() else -1
-	var stormy: bool = _bolts.call(&"step", self, stage, now, delta) if _bolts != null else stage.is_stormy()  # perf-lint: allow dynamic_call the one native call a frame
-	if stormy != _stormy:
-		_stormy = stormy
-		if stormy:
-			var make := doc_for  # once per storm start, not per frame
-			_weather.apply(make.call(stage))
-		else:
-			_weather.clear()
-	if stormy and camera != null:
-		_weather.advance(delta, camera.global_position)
 
 
 # hot-script: hook the match clock GSSkyRules asks for when a setting changes
