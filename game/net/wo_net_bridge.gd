@@ -663,18 +663,6 @@ func server_tick(tick: int) -> void:
 	GSSimWipeoutWatch.tick_server(self, tick)
 
 
-func _clock_body() -> PackedByteArray:
-	return WoEvents.write_clock(
-		game.round_number,
-		game.phase_elapsed,
-		game.course_elapsed,
-		game.phase,
-		game.finished_count(),
-		game.alive_count(),
-		game.sides_are_playable()
-	)
-
-
 func ensure_game_ticked(tick: int) -> void:
 	GSSimWipeoutWatch.tick_world(self, tick)
 
@@ -749,7 +737,7 @@ func _admit(peer_id: int) -> void:
 	weapon_net.send_snapshot(peer_id, game.weapon_layer)
 
 	_tell(peer_id, WoEvents.Kind.PHASE, WoEvents.write_phase(game.phase))
-	_tell(peer_id, WoEvents.Kind.CLOCK, _clock_body())
+	_tell(peer_id, WoEvents.Kind.CLOCK, GSSimWipeoutWatch.clock_body(self))
 
 
 ## Which catalogue entry a replicated body came from. Read off the spawners rather than remembered beside the table,

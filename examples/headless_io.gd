@@ -2,7 +2,6 @@ extends "headless_io_deferred.gd"
 
 const WoCatalogue := preload("../game/wo_catalogue.gd")
 const WoWorld := preload("../game/wo_world.gd")
-const WoEvents := preload("../game/net/wo_events.gd")
 
 ## A course that runs its map's own entities (gs-map's GSMapWorld), played on the server's step.
 ## A bot cannot finish such a course (its buttons and doors are the puzzle), so this checks the machinery on the real
@@ -314,12 +313,14 @@ func _client_section(game: WoGame, io: WoCourseIo, doc: Dictionary, id: StringNa
 	_check(client_world != null, "a client builds the same world without its logic")
 
 	for entry: Array in inbox:
-		var back := WoEvents.read_world_io(GSNetReader.new(WoEvents.write_world_io(entry[1])))
-		wired = wired and bool(back["ok"]) and str((back["msg"] as Dictionary).get("stage")) == String(id)
-		client.apply(back["msg"])
-		tick = maxi(tick, int((back["msg"] as Dictionary).get("tick", 0)))
+		# WORLD_IO is this message as JSON, deflated by gs-sim: what JSON changes is what a client is handed.
+		var back: Variant = JSON.parse_string(JSON.stringify(entry[1]))
+		wired = wired and back is Dictionary and str((back as Dictionary).get("stage")) == String(id)
+		if back is Dictionary:
+			client.apply(back)
+			tick = maxi(tick, int((back as Dictionary).get("tick", 0)))
 
-	_check(wired, "every message survives the wire format", str(inbox.size()))
+	_check(wired, "every message survives as JSON", str(inbox.size()))
 	_check(client.base == io.base and client_world.io.now >= tick, "and sets the client's clock to the server's",
 		"base %d, now %d, tick %d" % [client.base, client_world.io.now, tick])
 	# Its colliders sit in the one physics space the next course is built in.

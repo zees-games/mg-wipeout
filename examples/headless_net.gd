@@ -33,6 +33,7 @@ func _run() -> void:
 		await _test_a_knock_is_predicted()
 		await _test_the_local_player_is_predicted()
 		await _test_the_flashlight_crosses()
+		await _test_the_events_cross()
 		await _test_progress_crosses()
 		await _test_free_roam_crosses()
 		await _test_the_final_death_crosses()
@@ -90,29 +91,6 @@ func _test_the_codec() -> void:
 	var join := WoEvents.read_join(GSNetReader.new(WoEvents.write_join(SESSION, 9, "Ada", 101, null)))
 	_check(bool(join["ok"]) and int(join["team"]) == 101,
 		"JOIN carries a solo side, numbered past any team", str(join.get("team")))
-
-	var round_info := WoEvents.read_round(GSNetReader.new(WoEvents.write_round(3, false, 104, "Bo won the final death")))
-	_check(bool(round_info["ok"]) and int(round_info["winner"]) == 104 and str(round_info["why"]) == "Bo won the final death",
-		"ROUND carries the winning side and the sentence")
-
-	var moved := WoEvents.read_progress(GSNetReader.new(WoEvents.write_progress(SESSION, WoEvents.Progress.FINISHED, 2, 61.25)))
-	_check(bool(moved["ok"]) and int(moved["kind"]) == WoEvents.Progress.FINISHED and int(moved["value"]) == 2
-		and absf(float(moved["seconds"]) - 61.25) < 0.01, "PROGRESS", str(moved))
-
-	var pickup := WoEvents.read_pickup(GSNetReader.new(WoEvents.write_pickup(5, &"shotgun", Vector3(3, 0.7, -12))))
-	_check(bool(pickup["ok"]) and pickup["weapon_id"] == &"shotgun"
-		and (pickup["position"] as Vector3).distance_to(Vector3(3, 0.7, -12)) < 0.01, "PICKUP")
-
-	var gone := WoEvents.read_pickup_gone(GSNetReader.new(WoEvents.write_pickup_gone(5, SESSION)))
-	_check(bool(gone["ok"]) and int(gone["by"]) == SESSION, "PICKUP_GONE")
-
-	var clock := WoEvents.read_clock(GSNetReader.new(WoEvents.write_clock(2, 12.5, 40.25, WoGame.Phase.FINALE, 3, 2, true)))
-	_check(bool(clock["ok"]) and int(clock["phase"]) == WoGame.Phase.FINALE
-		and absf(float(clock["course_elapsed"]) - 40.25) < 0.1 and int(clock["finished"]) == 3, "CLOCK", str(clock))
-
-	var shatter := WoEvents.read_shatter(GSNetReader.new(WoEvents.write_shatter(Vector3(3, 1, -2), 2)))
-	_check(bool(shatter["ok"]) and int(shatter["material"]) == 2
-		and (shatter["position"] as Vector3).distance_to(Vector3(3, 1, -2)) < 0.1, "SHATTER", str(shatter))
 
 	# A kind goes out in a fixed field the writer masks without a word, so one past it aliases a
 	# smaller kind: game-zombie-zone sent HURT and AMMO as HELLO and MAP that way.
@@ -473,6 +451,44 @@ func _test_the_local_player_is_predicted() -> void:
 	_finished()
 
 
+## The kinds gs-sim writes and reads itself, sent by the server's bridge and heard on the client's: the codec has
+## no script half to round-trip.
+func _test_the_events_cross() -> void:
+	_section("what the server's bridge announces is what the client's hears")
+	var heard := {}
+	var on_round := func(number: int, began: bool, winner: int, why: String) -> void: heard["round"] = [number, began, winner, why]
+	var on_pickup := func(id: int, weapon: StringName, at: Vector3) -> void: heard["pickup"] = [id, weapon, at]
+	var on_gone := func(id: int, by: int) -> void: heard["gone"] = [id, by]
+	var on_shatter := func(at: Vector3, material: int) -> void: heard["shatter"] = [at, material]
+	_client_bridge.round_changed.connect(on_round)
+	_client_bridge.pickup_received.connect(on_pickup)
+	_client_bridge.pickup_gone_received.connect(on_gone)
+	_client_game.prop_shattered.connect(on_shatter)
+
+	var number := _server_game.round_number
+	_server_bridge._on_round_over(number, 104, "Bo won the final death")
+	_server_bridge._on_pickup(500, &"shotgun", Vector3(3, 0.7, -12))
+	_server_bridge._on_prop_shattered(Vector3(3, 1, -2), 2)
+	await _steps(INPUT_LEAD + 6)
+	_server_bridge._on_pickup_gone(500, WoNetBridge.player_key(SESSION))
+	await _steps(INPUT_LEAD + 6)
+
+	_check(heard.get("round") == [number, false, 104, "Bo won the final death"],
+		"ROUND carries the winning side and the sentence", str(heard.get("round")))
+	var pickup: Array = heard.get("pickup", [0, &"", Vector3.ZERO])
+	_check(pickup[0] == 500 and pickup[1] == &"shotgun" and (pickup[2] as Vector3).distance_to(Vector3(3, 0.7, -12)) < 0.01,
+		"PICKUP", str(pickup))
+	_check(heard.get("gone") == [500, SESSION] and not _client_game.pickups.has(500), "PICKUP_GONE", str(heard.get("gone")))
+	var shatter: Array = heard.get("shatter", [Vector3.ZERO, 0])
+	_check((shatter[0] as Vector3).distance_to(Vector3(3, 1, -2)) < 0.1 and shatter[1] == 2, "SHATTER", str(shatter))
+
+	_client_bridge.round_changed.disconnect(on_round)
+	_client_bridge.pickup_received.disconnect(on_pickup)
+	_client_bridge.pickup_gone_received.disconnect(on_gone)
+	_client_game.prop_shattered.disconnect(on_shatter)
+	_finished()
+
+
 func _test_progress_crosses() -> void:
 	_section("checkpoints and the finish cross")
 	var server_me: WoPlayer = _server_game.players[WoNetBridge.player_key(SESSION)]
@@ -709,12 +725,7 @@ func _test_a_hit_is_the_shooters() -> void:
 
 ## How many events of [param kind] the server sent to [param peer_id] (0: broadcast).
 func _test_the_killcam_names_the_weapon() -> void:
-	_section("the killcam banner shows the weapon DEATH carried")
-	var dead := WoEvents.read_death(GSNetReader.new(WoEvents.write_death(2, 1, WoGame.DIED_SHOT, null, &"pistol")))
-	_check(bool(dead["ok"]) and dead["weapon_id"] == &"pistol", "DEATH carries the weapon id", str(dead))
-	var fell := WoEvents.read_death(GSNetReader.new(WoEvents.write_death(2, 0, WoGame.DIED_FELL)))
-	_check(bool(fell["ok"]) and fell["weapon_id"] == &"" and not fell.has("death"),
-		"a fall carries an empty weapon id", str(fell))
+	_section("the killcam banner shows the weapon it is given")
 	var kc: Node = preload("res://game/wo_killcam.gd").new()
 	add_child(kc)
 	var banner := GSKillcamBanner.new()

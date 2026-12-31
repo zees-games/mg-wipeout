@@ -904,14 +904,9 @@ func _test_the_final_death() -> void:
 	_check(ended.size() == 1 and int(ended[0][1]) == a.team, "the last side standing wins",
 		str(ended[0]) if not ended.is_empty() else "")
 
-	# How the body falls: the server picked it, DEATH carries it, a client builds it.
+	# How the body falls: the server picked it, a client builds it.
 	_check(b.death != null and b.death.direction.distance_to(Vector3(1, 0, 0)) < 0.01,
 		"the server picked how the body falls, along the blow", str(b.death.describe()) if b.death != null else "none")
-	var carried := WoEvents.read_death(GSNetReader.new(WoEvents.write_death(2, 1, WoGame.DIED_SHOT, b.death)))
-	_check(bool(carried["ok"]) and carried.has("death") and (carried["death"] as GSPlayerDeath).reaction == b.death.reaction
-		and not WoEvents.read_death(GSNetReader.new(WoEvents.write_death(2, 1, WoGame.DIED_SHOT))).has("death"),
-		"DEATH carries it, and one without it still reads",
-		str(WoEvents.read_death(GSNetReader.new(WoEvents.write_death(2, 1, WoGame.DIED_SHOT)))))
 	var client := WoClient.new()
 	client.game = game
 	client._build_ragdolls()
