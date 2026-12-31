@@ -64,7 +64,7 @@ func _live(world: GSMapWorld, kind: String, damage: float, floor_y: float) -> Ar
 	for node: GSMapVolumeNode in world.volumes.nodes:
 		var v := node.volume
 
-		if v.kind != kind or not node.active() or float(v.record.get("damage", 0.0)) < damage:
+		if v.kind != kind or not GSSimMapVolumes.is_active(node) or float(v.record.get("damage", 0.0)) < damage:
 			continue
 		if kind == "push" and ((v.spawnflags & 1) == 0 or _push_velocity(node) == Vector3.ZERO):
 			continue

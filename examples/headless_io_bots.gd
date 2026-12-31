@@ -234,7 +234,7 @@ func _dump_end(game: WoGame, bot: WoPlayer) -> void:
 			var nb: AABB = node.volume.bounds()
 			if (node.volume.kind != "hurt" and nb.grow(20.0).has_point(here)) or (node.volume.kind == "hurt" and nb.grow(3.0).has_point(here)):
 				var ent = node.entity
-				print("    vol %s %s name=%s box %s active=%s outs=%s" % [node.volume.kind, node.volume.classname, node.volume.targetname, nb, node.active(), (ent.links if ent != null else node.volume.outputs).map(func(l): return "%s>%s:%s" % [l["output"], l["target"], l["input"]])])
+				print("    vol %s %s name=%s box %s active=%s outs=%s" % [node.volume.kind, node.volume.classname, node.volume.targetname, nb, GSSimMapVolumes.is_active(node), (ent.links if ent != null else node.volume.outputs).map(func(l): return "%s>%s:%s" % [l["output"], l["target"], l["input"]])])
 		for ent in game.stage.io.world.io.entities:
 			var mv = ent.get("mover")
 			if mv != null and ent.hit_half != Vector3.ZERO and ent.hit_frame.origin.distance_to(here) < 20.0:

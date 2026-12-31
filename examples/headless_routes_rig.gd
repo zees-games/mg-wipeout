@@ -284,7 +284,7 @@ class _Model:
 		for p in cells:
 			bodies.append(AABB(p + Vector3(-0.3, 0.0, -0.3), Vector3(0.6, 1.8, 0.6)))
 		for vn: GSMapVolumeNode in world.volumes.nodes:
-			if fired.has(vn) or not vn.active() or vn.volume.kind not in ["multiple", "once"]:
+			if fired.has(vn) or not GSSimMapVolumes.is_active(vn) or vn.volume.kind not in ["multiple", "once"]:
 				continue
 			var boxes := vn.volume.brush_boxes()
 			var at := -1

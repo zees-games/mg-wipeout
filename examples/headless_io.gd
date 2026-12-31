@@ -469,7 +469,7 @@ func _map_end(game: WoGame, world: GSMapWorld, doc: Dictionary) -> void:
 		var walker := game.add_player(StringName("e%d" % index), "End%d" % index)
 		index += 1
 		await _steps(game, 2)
-		var live := node.active()
+		var live := GSSimMapVolumes.is_active(node)
 		var turned := false
 
 		# A runner walks at the end from the far side of the finish box: the finish has to end the course before the

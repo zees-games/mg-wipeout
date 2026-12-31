@@ -118,7 +118,7 @@ func _test_the_hud() -> void:
 	hud._process(0.0)
 	_check(
 		game.phase == WoGame.Phase.COURSE and hud.strip.clock == GSScoreStrip.clock_text(game.seconds_left())
-		and hud.strip.under_text() == hud._phase_line(),
+		and hud.strip.under_text() == "%.1f s" % game.course_elapsed,
 		"on a course the strip shows the clock with the phase line under it",
 		"%s / %s" % [hud.strip.clock, hud.strip.under_text()]
 	)
@@ -435,22 +435,19 @@ func _test_the_drawn_hud(hud: Node, drawn: ZeeWeaponRig) -> GSAmmoCounter:
 	return counter
 
 
-## The client's GSWeaponWheel steps a real slot on the weapon-next action, and not with the pointer free.
+## The weapon-next action does nothing with the pointer free; the native step wants the next carried slot.
 func _test_wheel(client: Node, drawn: ZeeWeaponRig) -> void:
 	var step := InputEventAction.new()
 	step.action = &"gs_menu_weapon_next"
 	step.pressed = true
 	var _given := drawn.arsenal.give(ZeeWeaponIds.PISTOL)
 	var ring: Array = drawn.arsenal.slots()
-	client.call("_wheel_pressed", InputEventAction.new())
-	var wheel: GSWeaponWheel = client.get(&"_wheel")
 	client.set(&"_slot", 0)
-	var free_took: bool = client.call("_wheel_pressed", step)
-	_check(wheel != null and not free_took and ring.size() >= 2 and int(client.get(&"_slot")) == 0,
-		"the client's GSWeaponWheel leaves a wheel step alone with the pointer free", str(ring))
-	# The pointer is never captured headless, so only that one clause of the block is lifted.
-	wheel.blocked = func() -> bool: return false
-	var took: bool = client.call("_wheel_pressed", step)
+	get_viewport().push_input(step)
+	_check(ring.size() >= 2 and int(client.get(&"_slot")) == 0,
+		"the client leaves a wheel step alone with the pointer free", str(ring))
+	# The pointer is never captured headless, so the step goes in where a touch button's does.
+	GSSimPackInput.wheel(client, 1, false)
 	var want: int = ring[(ring.find(drawn.arsenal.current_slot()) + 1) % ring.size()]
-	_check(took and int(client.get(&"_slot")) == want,
+	_check(int(client.get(&"_slot")) == want,
 		"a wheel step wants the next carried slot", "%s want %d" % [client.get(&"_slot"), want])

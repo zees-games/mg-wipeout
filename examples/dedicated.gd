@@ -285,15 +285,15 @@ func _test_a_round_runs() -> void:
 		server.console.find_cvar("bot_quota").get_string() if server.console.find_cvar("bot_quota") != null else "missing")
 
 	if quota_module != null and quota_bridge != null:
-		quota_module.call("_keep_the_round_full")
+		GSSimRoundModule.stand_ins(quota_module)
 		var bots_before: int = (quota_module.get("_bot_ids") as Array).size()
 		var joined: GSResult = quota_bridge.call("add_player", 0, 9001, "Person")
-		quota_module.call("_keep_the_round_full")
+		GSSimRoundModule.stand_ins(quota_module)
 		var bots_with: int = (quota_module.get("_bot_ids") as Array).size()
 		_check(joined.ok and bots_before == 3 and bots_with == bots_before - 1,
 			"a person joining takes a stand-in's place", "%d -> %d" % [bots_before, bots_with])
 		quota_bridge.call("remove_player", 9001)
-		quota_module.call("_keep_the_round_full")
+		GSSimRoundModule.stand_ins(quota_module)
 		var bots_after: int = (quota_module.get("_bot_ids") as Array).size()
 		_check(bots_after == bots_before, "and a stand-in comes back when they leave",
 			"%d -> %d" % [bots_with, bots_after])

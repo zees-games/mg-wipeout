@@ -212,8 +212,8 @@ func _setup(doc: Dictionary) -> Dictionary:
 		if v.kind == "teleport" and dest is Dictionary and (dest as Dictionary).has("at"):
 			var at: Array = dest["at"]
 			tps.append({"node": node, "boxes": v.brush_boxes(), "to": Vector3(at[0], at[1], at[2]),
-				"gate": not node.active(), "open_fn": func() -> bool: return node.active() and node._filter_passes(world.io, body)})
-		elif v.kind == "hurt" and node.active() and float(v.record.get("damage", 0.0)) > 0.0 and not _scores(v):
+				"gate": not GSSimMapVolumes.is_active(node), "open_fn": func() -> bool: return GSSimMapVolumes.is_active(node) and node._filter_passes(world.io, body)})
+		elif v.kind == "hurt" and GSSimMapVolumes.is_active(node) and float(v.record.get("damage", 0.0)) > 0.0 and not _scores(v):
 			for box: AABB in v.brush_boxes():
 				if box.size.is_finite() and box.size.y > 0.1:
 					hurts.append(box)
