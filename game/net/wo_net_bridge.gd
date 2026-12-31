@@ -273,13 +273,8 @@ func _wire_lag_compensation() -> void:
 	if game.combat.config != null:
 		game.combat.config.lag_compensation = true
 
-	game.combat.rewind_fn = func(target_tick: float) -> void:
-		var _rewound := net.history.rewind(
-			net.registry.all(), int(target_tick), net.clock.tick
-		)
-
-	game.combat.restore_fn = func() -> int:
-		return net.history.restore()
+	game.combat.rewind_fn = GSSimNetHistoryHost.rewind_shot.bind(net)
+	game.combat.restore_fn = GSSimNetHistoryHost.restore_shot.bind(net)
 
 	GSLog.debug(CHANNEL, "lag compensation is wired to the netcode's history", {
 		"max_rewind_ms": game.combat.config.max_rewind_ms if game.combat.config != null else 0.0,
