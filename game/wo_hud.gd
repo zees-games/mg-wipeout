@@ -10,10 +10,12 @@ const WoPlayer := preload("wo_player.gd")
 # No `const CHANNEL`: this draws numbers from state somebody else owns and has nothing an operator would act on;
 # [WoGame] logs the decisions.
 
+var _icons: GSWeaponIconStyle = WoWeaponIcons.shared
+var _platform_class: Script = GSPlatform
 var game: WoGame = null
 var player: WoPlayer = null
 
-## Bottom right while armed: the weapon in hand and `magazine | reserve`. See [method _draw_ammo].
+## Bottom right while armed: the weapon in hand and `magazine | reserve`.
 var ammo: GSAmmoCounter = null
 ## The held weapon's sprite over [member ammo]; hidden when it has none.
 var weapon_icon: GSWeaponIconPlate = null
@@ -379,202 +381,12 @@ static func ordinal(n: int) -> String:
 	return "%d%s" % [n, tail]
 
 
-func _process(delta: float) -> void:
-	present_blind(delta)
-
-	if _ticker_for > 0.0:
-		_ticker_for -= delta
-		if _ticker_for <= 0.0 and _ticker != null:
-			_ticker.text = ""
-
-	if game == null or game.config == null or _root == null:
-		return
-
-	var left := game.seconds_left()
-	# No clock between rounds or while waiting: a plate reading 0:00 over "between rounds"
-	# says the same thing twice. Red for the last ten seconds.
-	var running := game.phase != WoGame.Phase.IDLE and game.sides_are_playable()
-	strip.show_clock(
-		GSScoreStrip.clock_text(left) if running else "", left <= LOW_CLOCK_SEC, _phase_line()
-	)
-	_special.text = str((game.stage.doc if game.stage != null else {}).get("name", ""))
-
-	var fighting := game.phase == WoGame.Phase.FINALE or game.phase == WoGame.Phase.HANDOVER
-
-	# The bar is the fight's, and the course's too unless `health_enabled` is off.
-	var on_course := game.phase == WoGame.Phase.COURSE or game.phase == WoGame.Phase.COUNTDOWN
-	var shows_health := fighting or (on_course and game.config.health_enabled)
-
-	if player != null and player.health != null and shows_health and not player.watching:
-		vitals.show_vitals(player.health.health, player.health.max_health)
-		vitals.visible = true
-		_feel_damage(player.health.health, delta)
-	else:
-		vitals.visible = false
-		_health_seen = -1.0
-		_hurt_flash = 0.0
-		_hurt_wash.color.a = 0.0
-
-	# Between courses of one round, said once.
-	var number := game.course_number()
-	if number != _course_seen:
-		if number > 1 and game.phase == WoGame.Phase.COUNTDOWN:
-			shout("COURSE %d OF %d" % [number, game.config.courses_per_round], 3.0)
-		_course_seen = number
-
-	if fighting:
-		var up := game.alive_count()
-		if changed(FIELD_LINE, -1 - up):
-			_field.text = "%d still up" % up
-	else:
-		var across := game.finished_count()
-		var racing := game.players.size()
-		if changed(FIELD_LINE, across * 100000 + racing):
-			_field.text = "%d across of %d" % [across, racing]
-
-	_draw_ammo()
-	# The screen fit rescales the buttons after the HUD is built (a resize, a UI-size change): follow the cluster.
-	if _touch_room and not is_equal_approx(_cluster_left(), _buttons_left):
-		_apply_touch_layout()
-
-	_draw_progress()
-
-	tick_shout(delta)
-
-
-## A drop in health flashes the screen's edge red and shakes the bar for a moment.
-func _feel_damage(health: float, delta: float) -> void:
-	if _health_seen >= 0.0 and health < _health_seen - 0.01:
-		_hurt_flash = HURT_FLASH_SEC
-	_health_seen = health
-
-	if _hurt_flash > 0.0:
-		_hurt_flash = maxf(_hurt_flash - delta, 0.0)
-
-	var k := _hurt_flash / HURT_FLASH_SEC
-	_hurt_wash.color.a = 0.28 * k
-	var t := float(Time.get_ticks_msec())
-	var shake := Vector2(sin(t * 0.09), cos(t * 0.13)) * 6.0 * k
-	if _touch_room:
-		var at := _touch_vitals.position + shake
-		vitals.offset_left = at.x
-		vitals.offset_right = at.x + _touch_vitals.size.x
-		vitals.offset_top = at.y
-		vitals.offset_bottom = at.y + _touch_vitals.size.y
-		return
-	vitals.offset_left = 24.0 + shake.x
-	vitals.offset_right = 24.0 + 340.0 + shake.x
-	vitals.offset_top = -262.0 + shake.y
-	vitals.offset_bottom = -206.0 + shake.y
-
-
 ## Whether the player this HUD follows is blinded.
 func is_blind() -> bool:
 	return player != null and is_instance_valid(player) and player.blinded
-
-
-func _phase_line() -> String:
-	if not game.sides_are_playable():
-		return "waiting for players"
-
-	match game.phase:
-		WoGame.Phase.COUNTDOWN:
-			return "get ready"
-		WoGame.Phase.COURSE:
-			if player != null and player.finished:
-				return "finished #%d in %.1f s" % [player.place, player.finish_seconds]
-			return "%.1f s" % game.course_elapsed
-		WoGame.Phase.HANDOVER:
-			if player != null and player.watching:
-				return "the final death — you are watching"
-			return "the final death — grab something"
-		WoGame.Phase.FINALE:
-			if player != null and player.watching:
-				return "watching the final death"
-			if player != null and player.grab != null and player.grab.is_carrying():
-				if GSPlatform.has_touch():
-					return "carrying — FIRE to throw, GRAB to drop"
-				return "carrying — click to throw, E to drop"
-			if GSPlatform.has_touch():
-				return "last one standing — GRAB picks things up"
-			return "last one standing — E picks things up"
-		_:
-			return "between rounds"
-
-
-## The bar along the bottom: the checkpoints crossed out of the course's total, then full and
-## gold once across. Hidden in an arena and behind an admin's blind.
-func _draw_progress() -> void:
-	if _tilt_fill == null or _tilt_back == null:
-		return
-
-	var on_course := game.stage != null and game.stage.is_course() and game.phase != WoGame.Phase.IDLE
-
-	if player == null or not on_course or is_blind():
-		_tilt_back.visible = false
-		_tilt_fill.visible = false
-		if _place != null:
-			_place.text = ""
-		return
-
-	_tilt_back.visible = true
-	_tilt_fill.visible = true
-
-	if _place != null:
-		var order := game.race_order()
-		var at := order.find(player.player_id)
-		_place.text = "%s of %d" % [ordinal(at + 1), order.size()] \
-			if at >= 0 and order.size() > 1 and game.phase == WoGame.Phase.COURSE else ""
-
-	# The finish counts as the last step, so the bar is full only across the line.
-	var steps := game.stage.checkpoint_count() + 1
-	var done := steps if player.finished else player.checkpoint + 1
-	var fraction := clampf(float(done) / float(maxi(steps, 1)), 0.0, 1.0)
-	_tilt_fill.offset_right = _tilt_left + _tilt_width * fraction
-	_tilt_fill.color = Color(0.98, 0.80, 0.30, 0.95) if player.finished \
-		else Color(0.40, 0.72, 0.95, 0.9)
 
 
 ## A hit the server confirmed for this player's shot: the marker, larger and red on a kill.
 func confirm_hit(killed: bool, headshot: bool) -> void:
 	if hit_marker != null:
 		hit_marker.flash(killed, headshot)
-
-
-## The counter, from the rig this player draws: the magazine and the reserve, low at a quarter
-## of a magazine; a melee weapon by its name alone; hidden unarmed, dead or blind.
-func _draw_ammo() -> void:
-	if ammo == null:
-		return
-
-	var rig: ZeeWeaponRig = null
-	if weapons_fn.is_valid():
-		rig = weapons_fn.call() as ZeeWeaponRig
-
-	var def := rig.current_def() if rig != null and is_instance_valid(rig) and rig.arsenal != null else null
-	var shown := def != null and player != null and is_instance_valid(player) and player.is_alive() \
-		and not is_blind()
-	ammo.visible = shown
-
-	if not shown:
-		ammo.clear()
-		weapon_icon.clear()
-		return
-
-	var sprite := WoWeaponIcons.shared.texture(def.id)
-	weapon_icon.show_icon(sprite, def.id)
-
-	var title := def.display_name if def.display_name != "" else String(def.id)
-	var held := rig.arsenal.current()
-
-	if def.ammo_type == &"" or held == null:
-		ammo.show_ammo(title, -1, -1)
-		return
-
-	var reserve := rig.arsenal.ammo().count(def.ammo_type)
-
-	if def.magazine > 0:
-		ammo.show_ammo(title, held.magazine, reserve,
-			float(held.magazine) <= float(def.magazine) * 0.25, def.infinite_reserve)
-	else:
-		ammo.show_ammo(title, reserve, -1, reserve <= 0, false)
