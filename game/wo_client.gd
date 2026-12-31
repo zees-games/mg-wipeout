@@ -25,7 +25,6 @@ const CHASE_UP := 2.1
 @export var third_person: bool = false
 
 
-static var _who: RefCounted = GSNativeHooks.make(&"GSSimSides", "the camera fades no other player's body")
 
 
 func _ready() -> void:
@@ -695,7 +694,7 @@ func _build_camera() -> void:
 	# figures rather than queried: a hull is off while mp_solidplayers is 0, which is when the fade is needed.
 	_fade = GSCameraFade.new()
 	_fade.name = "Fade"
-	_fade.bodies_fn = _other_players
+	_fade.bodies_fn = GSSimSides.fade_bodies.bind(self)
 	camera.add_child(_fade)
 
 	if not game.view_rules.changed.is_connected(_on_view_rules_changed):
@@ -768,11 +767,6 @@ func toggle_view() -> void:
 
 	if hud != null:
 		hud.shout("third person" if third_person else "first person", 1.2)
-
-
-## Everybody but this player, for the camera fade.
-func _other_players() -> Array:
-	return _who.others(game.players, player) if game != null and _who != null else []
 
 
 ## What the third-person and spectator cameras stop against: the course and the props.
