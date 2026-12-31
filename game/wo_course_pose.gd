@@ -78,26 +78,14 @@ static func _conveyor_basis(spec: Dictionary) -> Basis:
 
 ## Poses every moving piece at [param tick]. Idempotent per tick.
 func pose_at(tick: int) -> void:
-	if io != null:
-		io.pose_at(tick)
-
-	if tick == _posed_tick:
-		return
-
-	pose_at_time(float(tick) / float(maxi(tick_rate, 1)))
-	_posed_tick = tick
+	GSSimWipeoutAfter.pose_stage(self, tick)
 
 
 ## Poses every moving piece at [param seconds]. What a client draws between two ticks. Forgets
 ## the tick it was posed at: colliders have moved off it, so the next [method pose_at] must not
 ## take the shortcut.
 func pose_at_time(seconds: float) -> void:
-	_posed_time = seconds
-	_posed_tick = -2147483648
-	var deck := native_deck()
-
-	if deck != null:
-		deck.pose(seconds)
+	GSSimWipeoutAfter.pose_time(self, seconds)
 
 
 ## Where [param piece] is at [param t] seconds, in the course's frame.

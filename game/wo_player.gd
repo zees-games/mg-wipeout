@@ -222,6 +222,7 @@ var own_tick := false
 static var _after := WoAfter.new()
 ## This player alone, for that call.
 var _solo := []
+var _solo_after := _after
 
 
 func _ready() -> void:
@@ -346,17 +347,14 @@ func read_keys(delta: float) -> void:
 	# While the gate settles the body under its cover the keys are off but the body still
 	# falls and lands (a neutral command), and the sampler is left unread so a mouse turn
 	# does not pile up behind the cover.
-	if has_meta(GSLoadGate.SETTLING_META):
-		controller.apply_command(GSFpsCommand.new())
-		return
-
-	_after.keys(self, delta)
+	if _after._native != null:
+		_after._native.read_player(self, delta)
 
 
 ## Before the motor: the course where it is on this tick.
 func _before_tick(tick: int) -> void:
 	if stage != null and is_instance_valid(stage):
-		stage.pose_at(tick)
+		GSSimWipeoutAfter.pose_stage(stage, tick)
 
 
 ## After the motor: what the course does to whoever is on it or in its way, in this order: carry, bounce (a bouncer is

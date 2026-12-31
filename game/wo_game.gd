@@ -673,6 +673,7 @@ func add_player(
 	health.died.connect(func(damage: GSDamage) -> void: _on_player_died(player, damage))
 
 	players[player_id] = player
+	_after.roster_changed(players.values())
 	sides[player_id] = side
 
 	if match_node != null:
@@ -800,6 +801,7 @@ func remove_player(player_id: StringName) -> void:
 		match_node.remove_player(String(player_id))
 
 	players.erase(player_id)
+	_after.roster_changed(players.values())
 	sides.erase(player_id)
 	runners.forget(player_id)
 	player.queue_free()
@@ -1958,7 +1960,7 @@ func _step(delta: float) -> void:
 		_advance_flashlights()
 
 	if stage != null:
-		stage.pose_at(_tick)
+		GSSimWipeoutAfter.pose_stage(stage, _tick)
 
 	_drive_bots()
 

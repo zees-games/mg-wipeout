@@ -125,6 +125,8 @@ func build(p_doc: Dictionary) -> GSResult:
 		io.setup_movers()
 		_drain_io_inbox()
 
+	var _initial_deck := native_deck()
+	var _initial_hazards: Variant = hazards_native()
 	pose_at_time(0.0)
 	built.emit()
 

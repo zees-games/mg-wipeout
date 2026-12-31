@@ -23,12 +23,10 @@ var batch_fn: Callable = Callable()
 
 
 func _on_pre_simulate(tick: int, _delta: float) -> void:
-	if before_fn.is_valid():
+	if not GSSimWipeoutAfter.before_tick(self, tick) and before_fn.is_valid():
 		before_fn.call(tick)
 
 
 func _on_post_simulate(tick: int, _delta: float) -> void:
-	if after_batched and after_fn == batch_fn:
-		after_due = true
-	elif after_fn.is_valid():
+	if not GSSimWipeoutAfter.after_tick(self, tick) and after_fn.is_valid():
 		after_fn.call(tick, state)
