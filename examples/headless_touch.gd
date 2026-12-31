@@ -174,18 +174,18 @@ func _crosshair() -> void:
 	var foe := GSMobileAutoFire.TARGET_ENEMY
 	var friend := GSMobileAutoFire.TARGET_FRIEND
 	var none := GSMobileAutoFire.TARGET_NONE
-	_check(WoTouch.crosshair_kind(eye, ahead, me, game, null, 0) == foe, "the crosshair on a living opponent is an enemy")
-	_check(WoTouch.crosshair_kind(eye, Vector3(1, 0, 0), me, game, null, 0) == none, "looking away is nothing")
+	_check(GSSimWipeoutView.crosshair_kind(eye, ahead, me, game, null, 0) == foe, "the crosshair on a living opponent is an enemy")
+	_check(GSSimWipeoutView.crosshair_kind(eye, Vector3(1, 0, 0), me, game, null, 0) == none, "looking away is nothing")
 	var mate := _body(game, &"4", 1, Vector3(0, 0, -5))
-	_check(WoTouch.crosshair_kind(eye, ahead, me, game, null, 0) == friend, "a team-mate in front holds fire")
+	_check(GSSimWipeoutView.crosshair_kind(eye, ahead, me, game, null, 0) == friend, "a team-mate in front holds fire")
 	mate.free()
 	game.players.erase(&"4")
 	enemy.alive = false
-	_check(WoTouch.crosshair_kind(eye, ahead, me, game, null, 0) == friend, "the dead are never shot")
+	_check(GSSimWipeoutView.crosshair_kind(eye, ahead, me, game, null, 0) == friend, "the dead are never shot")
 	enemy.alive = true
 	game.config.team_count = 0
 	game.sides[&"7"] = 1
-	_check(WoTouch.crosshair_kind(eye, ahead, me, game, null, 0) == foe, "without teams the nearest body is an enemy")
+	_check(GSSimWipeoutView.crosshair_kind(eye, ahead, me, game, null, 0) == foe, "without teams the nearest body is an enemy")
 	for b: Node in [me, enemy]:
 		b.free()
 

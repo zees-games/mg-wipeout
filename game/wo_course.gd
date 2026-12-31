@@ -14,13 +14,6 @@ func cheer(amount: float) -> void:
 				burst.restart()
 
 
-## Writes [param text] on every big screen this course has.
-func show_on_screens(text: String) -> void:
-	for screen in _screens:
-		if is_instance_valid(screen):
-			screen.text = text
-
-
 func screen_count() -> int:
 	return _screens.size()
 
@@ -238,8 +231,8 @@ func _light_tower(item: Dictionary) -> void:
 				Color(1.0, 0.97, 0.86), 3.0)
 
 
-## A big screen on legs, facing the course: the course's name, and whatever the client puts
-## up ([method show_on_screens]: the leaders).
+## A big screen on legs, facing the course: the course's name, and the leaders, which
+## gs-sim writes twice a second.
 func _screen(item: Dictionary) -> void:
 	var root := Node3D.new()
 	root.name = "Screen"

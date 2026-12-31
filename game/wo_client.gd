@@ -955,11 +955,6 @@ func _touch_ignores(position: Vector2) -> bool:
 	return WoTouch.over_menu_button(platform, position)
 
 
-## True while the touch controls may act: alive, playing, not under the cover.
-func touch_live() -> bool:
-	return player != null and player.is_alive() and not is_spectating() and not _covered()
-
-
 ## A weapon step through the same wheel the previous/next-weapon actions drive.
 func _touch_step(step: int, down: bool) -> void:
 	if down:

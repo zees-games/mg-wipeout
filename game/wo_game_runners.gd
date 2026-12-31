@@ -24,20 +24,6 @@ var runners := Runners.new()
 var _io_bot: WoIoBot = null
 
 
-## The stand-ins [member runners] left to the course's own world: along the navigation mesh to the finish ([WoIoBot]).
-# native-twin: GSSimWipeoutIoBot.run
-func _drive_io(walkers: Array[Variant]) -> void:
-	if walkers.is_empty():
-		return
-
-	# without a world yet they stand: `run` still applies their commands
-	var io: Object = stage.io if stage.io != null and stage.io.world != null else null
-	if _io_bot == null or _io_bot.source != io:
-		_build_io_bot(io, walkers[0].controller.tunables)
-
-	_io_bot.run(walkers, _tick)
-
-
 ## The navigation of [param io], a course that is a map's own world, baked for the stand-ins; null: they only stand.
 func _build_io_bot(io: Object, tunables: GSFpsTunables) -> void:
 	if _io_bot != null:

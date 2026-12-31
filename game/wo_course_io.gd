@@ -142,11 +142,6 @@ func carry(collider: int, at: Vector3, tick: int) -> Vector3:
 	return GSSimWipeoutHands.ride_io(self, collider, at, tick)
 
 
-## The mover whose model carries the body [param collider], or null.
-func mover_of(collider: int) -> GSMapMoverNode:
-	return _movers.get(collider)
-
-
 func carries(collider: int) -> bool:
 	return _movers.has(collider)
 
@@ -160,13 +155,6 @@ func add_peer(peer: Variant) -> void:
 func remove_peer(peer: Variant) -> void:
 	if world != null and authoritative:
 		world.remove_peer(peer)
-
-
-## Every mover's body into the physics server now: a node's transform reaches it a frame late,
-## and a replayed tick would be swept against where the machinery was a frame ago.
-func _mirror() -> void:
-	if _hands != null and not _movers.is_empty():
-		_hands.mirror()
 
 
 func describe() -> Dictionary:

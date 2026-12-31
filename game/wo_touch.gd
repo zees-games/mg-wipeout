@@ -9,8 +9,6 @@ const WoPlayer := preload("wo_player.gd")
 const CHANNEL := "wipeout.touch"
 ## The share of the screen height the button cluster may reach: leaves the top right to the course name and announcer.
 const MAX_HEIGHT := 0.8
-## A body's width for the crosshair test, metres.
-const BODY_RADIUS := 0.45
 
 const FIRE := GSGameTouchLayout.FIRE
 const ALT := GSGameTouchLayout.ALT
@@ -28,8 +26,6 @@ var controls: GSMobileControls = null
 var buttons: GSTouchButtons:
 	get:
 		return controls.buttons if controls != null else null
-
-var _client: Node = null
 
 
 ## The fps preset with grab where use sits; a refused layout is a programmer error, so it logs and returns none.
@@ -56,15 +52,14 @@ static func layout() -> Array[Dictionary]:
 ## button id (not fire, jump or duck: the overlay's own) to a Callable taking `down: bool`. The sampler's own
 ## `ignore_fn` (a finger on the Menu button) moves to the overlay.
 func build(client: Node, parent: Node, sampler: GSFpsSampler, rules: GSMobileRules, handlers: Dictionary) -> GSMobileControls:
-	_client = client
 	controls = GSMobileControls.new()
 	controls.name = "TouchControls"
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if rules != null:
 		controls.rules = rules
 	controls.setup(sampler, layout())
-	controls.live_fn = _live
-	controls.crosshair_fn = _crosshair
+	controls.live_fn = GSSimWipeoutView.touch_live.bind(client)
+	controls.crosshair_fn = GSSimWipeoutView.touch_crosshair.bind(client)
 	controls.button_pressed.connect(func(id: StringName) -> void: route(id, true, handlers))
 	controls.button_released.connect(func(id: StringName) -> void: route(id, false, handlers))
 	parent.add_child(controls)
@@ -131,86 +126,6 @@ func contains_point(position: Vector2) -> bool:
 
 func describe() -> Dictionary:
 	return controls.describe() if controls != null else {"built": false}
-
-
-func _live() -> bool:
-	return is_instance_valid(_client) and bool(_client.call(&"touch_live"))
-
-
-func _crosshair() -> int:
-	if not is_instance_valid(_client) or not _client.is_inside_tree():
-		return GSMobileAutoFire.TARGET_NONE
-	var cam: Camera3D = _client.get(&"camera")
-	var me: Node = _client.get(&"player")
-	var game: Object = _client.get(&"game")
-	if cam == null or me == null or game == null:
-		return GSMobileAutoFire.TARGET_NONE
-	var mask := 0
-	var physics: Object = game.get(&"physics")
-	if physics != null:
-		mask = int(physics.mask_of([&"world", &"prop"]))
-	return crosshair_kind(cam.global_position, -cam.global_basis.z, me, game, cam.get_world_3d().direct_space_state, mask)
-
-
-## What the crosshair is on: the nearest body the camera's ray passes through. ENEMY for a living opponent, FRIEND
-## for a team-mate or the dead (never shot), NONE when nothing is or a wall or prop is in front. One analytic test a
-## body and at most one physics ray.
-static func crosshair_kind(eye: Vector3, forward: Vector3, me: Node, game: Object, space: PhysicsDirectSpaceState3D,
-		mask: int) -> int:
-	var best: Node3D = null
-	var best_t := INF
-	var best_aim := Vector3.ZERO
-	var players: Dictionary = game.get(&"players")
-	for id: Variant in players:
-		var p := players[id] as Node3D
-		if p == null or p == me or not is_instance_valid(p) or not p.is_inside_tree():
-			continue
-		var height := _height(p)
-		var t := forward.dot(p.global_position - eye)
-		if t < -height or t >= best_t or not ray_hits_body(eye, forward, p.global_position, height, BODY_RADIUS):
-			continue
-		best_t = t
-		best = p
-		best_aim = p.global_position + Vector3(0.0, height * 0.6, 0.0)
-	if best == null:
-		return GSMobileAutoFire.TARGET_NONE
-	if not _is_enemy(game, me, best):
-		return GSMobileAutoFire.TARGET_FRIEND
-	if space != null and mask != 0 and not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, best_aim, mask)).is_empty():
-		return GSMobileAutoFire.TARGET_NONE
-	return GSMobileAutoFire.TARGET_ENEMY
-
-
-## Whether the ray from [param from] along [param dir] (unit) passes within [param radius] of the upright body whose
-## feet are at [param feet], [param height] tall, in front of the eye.
-static func ray_hits_body(from: Vector3, dir: Vector3, feet: Vector3, height: float, radius: float) -> bool:
-	var w := from - feet
-	var denom := height * (dir.y * dir.y - 1.0)
-	var s := 0.5 if absf(denom) < 0.0001 else (dir.y * dir.dot(w) - w.y) / denom
-	s = clampf(s, 0.0, 1.0)
-	var on_segment := feet + Vector3(0.0, height * s, 0.0)
-	var t := dir.dot(on_segment - from)
-	if t <= 0.0:
-		return false
-	return (from + dir * t).distance_to(on_segment) <= radius
-
-
-static func _height(p: Node3D) -> float:
-	var controller: Object = p.get(&"controller")
-	var tunables: Object = controller.get(&"tunables") if controller != null else null
-	return float(tunables.get(&"stand_height")) if tunables != null else 1.8
-
-
-## A living player on another side. Solo, every side is its own, so everyone else is one; the dead and the watchers
-## are never shot.
-static func _is_enemy(game: Object, me: Node, other: Node3D) -> bool:
-	if not bool(other.call(&"is_alive")) or bool(other.get(&"watching")):
-		return false
-	var mine := int(game.team_of(StringName(str(me.get(&"player_id")))))
-	var theirs := int(game.team_of(StringName(str(other.get(&"player_id")))))
-	var config: Object = game.get(&"config")
-	var teams := config != null and bool(config.teams())
-	return not (teams and mine > 0 and mine == theirs)
 
 
 ## A touch sampler where a phone is, the keyboard one otherwise. [param ignore_fn] keeps a finger off the stick.

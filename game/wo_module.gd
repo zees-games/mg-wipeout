@@ -514,10 +514,6 @@ var _round: Object = ClassDB.instantiate(&"GSSimRoundModule")
 var _bot_pool: Array = WoGame.BOT_NAMES
 var _bot_fallback: Array = GSBotNames.POOL
 
-## Each session's ping onto its player, for the Tab board. gs-server already keeps it.
-func _note_pings() -> void:
-	_round.note_pings(self)
-
 
 ## Names for the stand-ins, so a scoreboard of four of them is readable: one nobody in
 ## [param world] has yet (drawn at random, two could share one).

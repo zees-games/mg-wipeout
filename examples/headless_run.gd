@@ -1242,7 +1242,7 @@ func _test_the_machinery_is_heard() -> void:
 			audio.listen_from(listener)
 
 			for frame in range(12 * 60):
-				var _started := audio.present_machinery(game.stage, float(frame) / 60.0, listener)
+				var _started := GSSimWipeoutView.play_machines(audio, game.stage, float(frame) / 60.0, listener)
 
 			heard = sink.count_of(case[2]) if sink != null else 0
 			audio.queue_free()
@@ -1260,12 +1260,12 @@ func _test_the_machinery_is_heard() -> void:
 		var _ready_now := audio.setup()
 		var listener := _beside_a(game.stage, "spinner")
 		audio.listen_from(listener)
-		var _first := audio.present_machinery(game.stage, 0.0, listener)
-		var _second := audio.present_machinery(game.stage, 0.05, listener)
+		var _first := GSSimWipeoutView.play_machines(audio, game.stage, 0.0, listener)
+		var _second := GSSimWipeoutView.play_machines(audio, game.stage, 0.05, listener)
 		# 0.05 to 2.85 s carries the second arm across the listener's bearing (it is there at
 		# 2.77 s): a jump that, read as a sweep, IS one. A longer jump can alias both arms back
 		# to the side they started on and pass with the guard taken out.
-		jumped = audio.present_machinery(game.stage, 2.85, listener)
+		jumped = GSSimWipeoutView.play_machines(audio, game.stage, 2.85, listener)
 		audio.queue_free()
 
 	_check(jumped == 0, "and a jump in time plays nothing", "%d" % jumped)
@@ -1288,7 +1288,7 @@ func _test_the_machinery_is_heard() -> void:
 	audio.listen_from(ears)
 	var through := 0
 	for seconds: float in [1.48, 1.5, 1.52]:
-		through += audio.present_machinery(game.stage, seconds, ears)
+		through += GSSimWipeoutView.play_machines(audio, game.stage, seconds, ears)
 	audio.queue_free()
 	_check(through == 1, "and a frame exactly at the bottom of a swing whooshes once", "%d" % through)
 	_finished()

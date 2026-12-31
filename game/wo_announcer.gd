@@ -13,9 +13,6 @@ const WoPlayer := preload("wo_player.gd")
 ## The least time between two ordinary lines, seconds.
 const LINE_GAP := 2.2
 
-## When the clock is this low, the announcer hurries everybody once.
-const HURRY_SECONDS := 10.0
-
 const FELL_LINES := [
 	"WIPEOUT! %s takes a swim",
 	"Into the drink goes %s!",
@@ -149,40 +146,12 @@ func on_round_over(won: bool, decided: bool) -> void:
 	_cheer(0.8)
 
 
-## Once a frame: the clock running down, and the leaders on the big screens.
+## Ten seconds are left: gs-sim, which watches the clock and writes the big screens, calls this once a course.
 func hurry() -> void:
 	_hurried = true
 	if audio != null:
 		var _said := audio.say(WoAudio.VOICE_HURRY)
 	_say("TEN SECONDS LEFT!", true)
-
-
-func tick() -> void:
-	if game == null or game.phase != WoGame.Phase.COURSE:
-		return
-
-	var now := Time.get_ticks_msec()
-	if now - _screen_msec > 500 and game.stage != null and game.stage.has_method(&"screen_count") \
-			and int(game.stage.call(&"screen_count")) > 0:
-		_screen_msec = now
-		game.stage.call(&"show_on_screens", screen_text())
-
-	var left := game.seconds_left()
-
-	if not _hurried and left <= HURRY_SECONDS and left > 0.0:
-		hurry()
-
-
-## What the big screens show: LIVE, the course's clock and the first three in the race.
-func screen_text() -> String:
-	var lines := PackedStringArray(["LIVE  %d:%02d" % [int(game.course_elapsed) / 60, int(game.course_elapsed) % 60]])
-	var order := game.race_order()
-
-	for place in range(mini(order.size(), 3)):
-		var who := _name(order[place])
-		lines.append("%d  %s" % [place + 1, "YOU" if order[place] == me else who.to_upper()])
-
-	return "\n".join(lines)
 
 
 func _say(text: String, important: bool = false) -> void:

@@ -54,7 +54,7 @@ const UI_DENY := &"ui_deny"
 
 ## The course's machinery: an arm or a hammer going past, a ram at full reach, a tile about to
 ## drop. Synthesised here (see "The machinery") and derived on the client from the course
-## itself (see [method present_machinery]); nothing about them is sent.
+## itself by gs-sim's client frame; nothing about them is sent.
 const MACHINE_WHOOSH := &"machine_whoosh"
 const MACHINE_RAM := &"machine_ram"
 const MACHINE_TILE := &"machine_tile"
@@ -282,7 +282,7 @@ func setup() -> GSResult:
 
 	var _steps := setup_footsteps(&"foam")
 	steps.default_gear = &"light"
-	steps.gear_of = _gear_of
+	steps.gear_of = GSSimWipeoutView.gear_of
 	var _beds := setup_beds(&"amb_outdoor")
 	var _moods := setup_moods(WoAmbience.DEFAULT_MOOD, WoAmbience.make_rules(), &"amb_outdoor")
 	ambient.prefix_moods = WoAmbience.PREFIX_MOODS
@@ -315,18 +315,6 @@ static func standin_ids(catalogue: GSAudioCatalogue) -> Array[String]:
 			out.append(String(id))
 
 	return out
-
-
-# Asked only as a step plays: what that player has in hand.
-func _gear_of(body: Node3D) -> StringName:  # hot-script: asked once per audible step
-	var who := body as WoPlayer
-	return GSAudioStock.gear_of_weapon(who.held_id()) if who != null else &""
-
-
-## Everybody this client knows steps, once a frame: players and bots alike.
-func keep_walkers(bodies: Array) -> void:
-	if steps != null:
-		steps.keep(bodies)
 
 
 ## A course or arena arrived: the director picks its mood.
@@ -431,29 +419,7 @@ func deny() -> bool:
 # Derived once a frame from the course, never sent (gs-sim's `GSSimWipeoutMachines`): "an arm just went past you" is
 # the arm's own formula at this frame's time against the last frame's.
 
-## The sound of each kind the native scan names, by its number.
-const MACHINE_SOUNDS: Array[StringName] = [MACHINE_WHOOSH, MACHINE_RAM, MACHINE_TILE, MACHINE_FALL]
-
 var _machines: Object = ClassDB.instantiate(&"GSSimWipeoutMachines") if GSSim.has(&"wipeout_machines") else null
-
-
-## Plays what the machines did between the last frame and [param seconds], heard from [param listener]; returns the
-## count. A jump in time (new stage, reconnect, pause: over 0.25 s) is not a sweep: that frame only remembers the time.
-func present_machinery(course: Node, seconds: float, listener: Vector3) -> int:
-	if _machines == null:
-		return 0
-
-	var asked := course != null and manager != null
-	var deck: WoCourseDeck = course.native_deck() if asked else null
-	var heard: PackedVector4Array = _machines.hear(
-		course.hazards_native() if asked else null, deck.table if deck != null else null, seconds, listener)
-	var started := 0
-
-	for event in heard:
-		if play_at_point(MACHINE_SOUNDS[int(event.w)], Vector3(event.x, event.y, event.z)):
-			started += 1
-
-	return started
 
 
 ## Forgets the last frame's time, so the next one is a first frame. For a new stage.

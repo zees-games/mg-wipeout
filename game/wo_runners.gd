@@ -13,7 +13,6 @@ const WATCHED: PackedStringArray = ["stage", "random"]
 
 ## The answers when there is nothing to run.
 const NOBODY: Array[StringName] = []
-const NO_WALKERS: Array[Variant] = []
 
 ## Ticks between two reads of the rules and the skill columns: a cvar an operator turns is followed within a quarter second.
 const TUNE_EVERY := 16
@@ -88,19 +87,6 @@ func _on_built() -> void:
 func tune(game: Node3D) -> void:
 	if _native != null and game.racer != null and game.config != null:
 		_native.tune_from(game.config, game.racer, GSBotSettings.of(game).profile)
-
-
-## Every stand-in's command for this tick, applied. [param mode]: 0 nobody moves, 1 a course, 2 a final death.
-## Returns the [WoPlayer]s on a course that gives no route, whom [WoIoBot] steers.
-# native-twin: GSSimWipeoutRunners.run
-func run(game: Node3D, mode: int) -> Array[Variant]:
-	if not _ready_for(game) or _stage == null:
-		return NO_WALKERS
-
-	# Asked for every time: they are where the tick rate and the culling reach gs-sim.
-	var deck := _stage.native_deck()
-	return _native.run(game.players, _stage, deck.table if deck != null else null, _stage.hazards_native(),
-		game.sides, game.pickups, game.props, game.current_tick(), game.tick_rate, game.round_number, mode)
 
 
 ## One tick of [param id]'s aim at [param target] from where [param command] looks, for the suites: whether it fired.

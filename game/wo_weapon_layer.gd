@@ -92,14 +92,5 @@ func _take_gun(player: WoPlayer) -> Dictionary:
 	return rig.arsenal.drop_current(empty)
 
 
-## The weapon ids in the player's hands and on their shelves.
-func _held(player: WoPlayer) -> Array[StringName]:
-	var out: Array[StringName] = []
-	for slot: int in range(1, 16):
-		for w in player.weapons.arsenal.weapons_in(slot):
-			out.append(w.id())
-	return out
-
-
 func _entity(player_id: StringName) -> int:
 	return game.entities.id_for_key(player_id)

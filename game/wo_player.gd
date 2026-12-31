@@ -193,10 +193,6 @@ static func weapon_catalogue() -> GSWeaponCatalogue:
 	return _weapon_catalogue
 
 
-## Every pack weapon's slot, by id. Built once per process; a slot does not depend on the
-## damage table a game passes the pack.
-static var _slots: Dictionary = {}
-
 var tick_rate: int = 64:
 	set(value):
 		tick_rate = value
@@ -492,33 +488,6 @@ func is_carrying() -> bool:
 	return carrying
 
 
-## Which of [param ids] is in [param slot], or nothing. The first dealt wins a shared slot,
-## which is the one the server selects at the handover.
-static func held_by_slot(ids: Array[StringName], slot: int) -> StringName:
-	if slot <= 0 or ids.is_empty():
-		return &""
-
-	if _slots.is_empty():
-		for def in ZeeWeaponPack.weapons():
-			_slots[def.id] = def.slot
-
-	for id in ids:
-		if int(_slots.get(id, -1)) == slot:
-			return id
-
-	return &""
-
-
-## The rig this process simulates them with: the server's, an offline stand-in's, or the one a networked client builds
-## for its own player's hands (`WoClient._arm_locally`, which does not set [member weapons], so the simulation's
-## lookups never see it).
-func _rig() -> ZeeWeaponRig:
-	if weapons != null:
-		return weapons
-
-	return get_node_or_null(^"Weapons") as ZeeWeaponRig
-
-
 func _atlas() -> String:
 	var index := WoAvatars.skin_index(avatar)
 
@@ -551,12 +520,3 @@ func describe() -> Dictionary:
 ## Drops the shared weapon catalogue, for a suite that quits.
 static func forget_cache() -> void:
 	_weapon_catalogue = null
-
-
-## The id of the weapon in this player's hand now, or &"".
-func held_id() -> StringName:  # hot-script: asked once per audible step
-	var rig := _rig()
-	if rig != null and rig.arsenal != null:
-		var def := rig.arsenal.current_def()
-		return def.id if def != null else &""
-	return held_by_slot(dealt, mirror_slot) if mirrored else &""

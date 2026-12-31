@@ -32,13 +32,6 @@ func step_roster(stage: WoCourse, players: Dictionary[Variant, Variant], tick: i
 	_native.step_roster(self, stage, tick, delta)
 
 
-## The keys of [param player], who plays at this machine, onto its controller.
-# native-twin: GSSimWipeoutAfter.keys
-func keys(player: Node3D, delta: float) -> void:
-	if _native != null:
-		_native.keys(player, delta)
-
-
 ## Somebody came or went: everybody's row again.
 func roster_changed(movers: Array[Variant]) -> void:
 	_seated = movers

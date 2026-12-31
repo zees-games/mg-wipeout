@@ -2,7 +2,7 @@ extends RefCounted
 
 ## How the stand-ins run a course that is a map's own world (see [WoCourseIo]): they walk gs-bot's navigation mesh, baked
 ## here from static colliders, to the finish; teleports are edges and kill volumes are cut out ([GSBotLinks]). The walking
-## is gs-sim's (`GSSimWipeoutIoBot`, one [method run] a tick for all of them); this bakes the mesh and fires the map.
+## is gs-sim's (`GSSimWipeoutIoBot`, one call a tick for all of them); this bakes the mesh and fires the map.
 ## Movers are left out of the bake, so where the way on needs one the path ends short; [method reaches_finish] says.
 
 const CHANNEL := "wo.io_bot"
@@ -77,14 +77,6 @@ func reaches_finish(from: Vector3) -> bool:
 ## The metres still to walk to the nearest point the floor reaches toward the finish.
 func path_to(from: Vector3) -> PackedVector3Array:
 	return nav.path(from, _goal)
-
-
-## Steers every one of [param walkers] (players) on [param tick] and applies its command.
-# native-twin: GSSimWipeoutIoBot.run
-func run(walkers: Array[Variant], tick: int) -> void:
-	var asks: Array[Variant] = _mind.run(walkers, tick)
-	if not asks.is_empty():
-		_on_asks(asks)
 
 
 ## Sets [param command]'s heading, movement and jump for one stand-in that is no player, for the suites.
