@@ -1,5 +1,7 @@
 extends "wo_net_toys.gd"
 
+const Death := GSPlayerDeath
+const CHAT_KINDS := GSChatMessage.KIND_NAMES
 const WoEvent := preload("wo_event.gd")
 const WoEvents := preload("wo_events.gd")
 const WoNetCommand := preload("wo_net_command.gd")
@@ -111,6 +113,7 @@ var _entities: Node = null
 
 ## session id -> [WoPlayerNet].
 var _event_type := WoEvent
+var _wire_reader := GSNetReader
 var _packet_type := WoNetCommand
 var _seat_wire: Object = WoSeatWire.seat
 var _scale := GSFpsNetSync
@@ -231,8 +234,7 @@ func attach(p_game: Object, p_net: GSNetManager) -> GSResult:
 
 ## Connects the server's game signals to the events that tell the clients.
 func _wire_server() -> void:
-	game.stage.io_message.connect(func(peer: Variant, msg: Dictionary) -> void:
-		_tell(int(peer), WoEvents.Kind.WORLD_IO, WoEvents.write_world_io(msg)))
+	game.stage.io_message.connect(_send_world_io)
 	game.player_added.connect(_on_player_added)
 	game.player_removed.connect(_on_player_removed)
 	game.world_clearing.connect(_on_world_clearing)
@@ -246,27 +248,12 @@ func _wire_server() -> void:
 	game.phase_changed.connect(_on_phase_changed)
 	game.player_died.connect(_on_player_died)
 	game.blast.connect(_on_blast)
-	game.prop_shattered.connect(func(at: Vector3, material: int) -> void:
-		_broadcast(WoEvents.Kind.SHATTER, WoEvents.write_shatter(at, material)))
-	game.player_fell.connect(func(id: StringName, checkpoint: int) -> void:
-		_broadcast(WoEvents.Kind.PROGRESS, WoEvents.write_progress(
-			session_of(id), WoEvents.Progress.FELL, checkpoint + 1, 0.0))
-	)
-	game.checkpoint_reached.connect(func(id: StringName, index: int) -> void:
-		_broadcast(WoEvents.Kind.PROGRESS, WoEvents.write_progress(
-			session_of(id), WoEvents.Progress.CHECKPOINT, index, game.course_elapsed))
-	)
-	game.player_finished.connect(func(id: StringName, place: int, seconds: float) -> void:
-		_broadcast(WoEvents.Kind.PROGRESS, WoEvents.write_progress(
-			session_of(id), WoEvents.Progress.FINISHED, place, seconds))
-	)
-	game.pickup_placed.connect(func(pickup_id: int, weapon_id: StringName, at: Vector3) -> void:
-		_broadcast(WoEvents.Kind.PICKUP, WoEvents.write_pickup(pickup_id, weapon_id, at))
-	)
-	game.pickup_taken.connect(func(pickup_id: int, by: StringName) -> void:
-		_broadcast(WoEvents.Kind.PICKUP_GONE, WoEvents.write_pickup_gone(
-			pickup_id, session_of(by) if by != &"" else 0))
-	)
+	game.prop_shattered.connect(_on_prop_shattered)
+	game.player_fell.connect(_on_player_fell)
+	game.checkpoint_reached.connect(_on_checkpoint)
+	game.player_finished.connect(_on_finished)
+	game.pickup_placed.connect(_on_pickup)
+	game.pickup_taken.connect(_on_pickup_gone)
 
 	if game.spectate != null:
 		game.spectate.view_changed.connect(_on_spectate_changed)
@@ -538,6 +525,12 @@ func _register_toys() -> void:
 
 ## Client, on TOYS: a mirror for every id at once. A client must know every entity a snapshot
 ## carries, as gs-net stops reading at the first unknown one. Paired with this end's toys by index.
+func _receive_toys(reader: GSNetReader) -> void:
+	var told := WoEvents.read_toys(reader)
+	if bool(told["ok"]):
+		_apply_toys(told)
+
+
 func _apply_toys(told: Dictionary) -> void:
 	if net == null or net.is_server:
 		return
@@ -666,56 +659,6 @@ func net_id_of_node(node: Node) -> int:
 	return 0
 
 
-func _on_round_began(number: int, _layout_id: StringName) -> void:
-	_broadcast(WoEvents.Kind.ROUND, WoEvents.write_round(number, true, 0))
-
-
-func _on_round_over(number: int, winner: int, why: String) -> void:
-	_broadcast(WoEvents.Kind.ROUND, WoEvents.write_round(number, false, winner, why))
-
-
-func _on_phase_changed(phase: int) -> void:
-	_broadcast(WoEvents.Kind.PHASE, WoEvents.write_phase(phase))
-
-
-func _on_player_died(player_id: StringName, by: StringName, why: StringName, weapon_id: StringName) -> void:
-	var who: WoPlayer = game.players.get(player_id) if game != null else null
-	_broadcast(WoEvents.Kind.DEATH, WoEvents.write_death(
-		session_of(player_id), session_of(by) if by != &"" else 0, why,
-		who.death if who != null else null, weapon_id
-	))
-
-
-func _on_blast(at: Vector3, radius: float) -> void:
-	_broadcast(WoEvents.Kind.BLAST, WoEvents.write_blast(at, radius))
-
-
-## A view changed on the server. Told to its owner only: who somebody is watching is private, and a stand-in (peer
-## zero) is told nothing, which `_tell` guarantees.
-func _on_spectate_changed(player_id: StringName) -> void:
-	if game == null or game.spectate == null or game.spectate.manager == null:
-		return
-
-	var session_id := session_of(player_id)
-	var peer_id := peer_for_player(session_id)
-
-	if peer_id <= 0 or not _ready_peers.has(peer_id):
-		return
-
-	var view := game.spectate.manager.view(String(player_id))
-	var target := session_of(StringName(view.target)) if view.target != "" else 0
-	var killer := session_of(StringName(view.killer)) if view.killer != "" else 0
-
-	_tell(peer_id, WoEvents.Kind.SPECTATE, WoEvents.write_spectate(
-		session_id, int(view.mode), target, killer, view.death_position
-	))
-
-
-## Says what somebody was handed. Called by the game through the module.
-func announce_armed(player_id: StringName, weapon_id: StringName) -> void:
-	_broadcast(WoEvents.Kind.ARMED, WoEvents.write_armed(session_of(player_id), weapon_id))
-
-
 func server_tick(tick: int) -> void:
 	GSSimWipeoutWatch.tick_server(self, tick)
 
@@ -738,117 +681,6 @@ func ensure_game_ticked(tick: int) -> void:
 
 func client_tick(tick: int, command: GSFpsCommand, slot: int = 0, grab: bool = false) -> void:
 	GSSimWipeoutWatch.tick_client(self, tick, command, slot, grab)
-
-
-## Text for one player: a refusal, a rate limit, a command's reply. To the one who asked, never broadcast: a broadcast
-## refusal is a punishment announced to everybody.
-func notice(peer_id: int, text: String) -> void:
-	_tell(peer_id, WoEvents.Kind.NOTICE, WoEvents.write_notice(text))
-
-
-## One routed line to one peer. What [GSGameServices] sends through, via the link.
-func send_chat(peer_id: int, wire: Dictionary) -> void:
-	_tell(peer_id, WoEvents.Kind.CHAT, WoEvents.write_chat(wire))
-
-
-func _on_request(message: GSNetMessage) -> void:
-	var ask := message as WoRequest
-
-	if ask == null or net == null or not net.is_server:
-		return
-
-	# [b]From the message, which gs-net stamped from the TRANSPORT.[/b] A peer id inside a
-	# body is a claim; `sender_peer_id` is what the socket said, which is the only version
-	# of it a server may act on.
-	var peer_id := ask.sender_peer_id
-
-	match ask.kind:
-		WoEvents.Ask.READY:
-			_admit(peer_id)
-		WoEvents.Ask.SAY:
-			var said := WoEvents.read_say(ask.reader())
-
-			if bool(said["ok"]):
-				# Emitted rather than acted on: everything about what a line means is
-				# [GSChatRouter]'s, and the router is the module's.
-				say_requested.emit(
-					peer_id, StringName(str(said["channel"])), str(said["text"])
-				)
-		WoEvents.Ask.TEAM:
-			var wanted := WoEvents.read_ask_team(ask.reader())
-
-			if bool(wanted["ok"]):
-				_switch_team(peer_id, int(wanted["team"]))
-		WoEvents.Ask.SPECTATE:
-			var step := WoEvents.read_ask_spectate(ask.reader())
-
-			if bool(step["ok"]):
-				_spectate_step(peer_id, int(step["direction"]))
-		WoEvents.Ask.ROAM:
-			_spectate_roam(peer_id)
-		WoEvents.Ask.DROP_WEAPON:
-			var thrower := player_for_peer(peer_id)
-
-			if thrower != 0:
-				var _thrown := game.weapon_layer.throw_for(player_key(thrower))
-		WoEvents.Ask.FLASHLIGHT:
-			var session_id := player_for_peer(peer_id)
-
-			if session_id != 0:
-				var _switched := game.toggle_flashlight(player_key(session_id))
-
-
-## Somebody who is out asked to look at somebody else. The server's list, the server's rule. A refusal goes back as a
-## notice, because a key that silently does nothing is reported as broken.
-func _spectate_step(peer_id: int, direction: int) -> void:
-	var session_id := player_for_peer(peer_id)
-
-	if session_id == 0 or game.spectate == null:
-		return
-
-	var moved: GSResult = game.spectate.step(player_key(session_id), direction)
-
-	if not moved.ok:
-		notice(peer_id, moved.error.message)
-
-
-## Somebody who is out pressed the free-roam key. The mode is the server's; the refusal
-## ("Free roam is off on this server") goes back as a notice, like a refused step.
-func _spectate_roam(peer_id: int) -> void:
-	var session_id := player_for_peer(peer_id)
-
-	if session_id == 0 or game.spectate == null:
-		return
-
-	var toggled: GSResult = game.spectate.toggle_roam(player_key(session_id))
-
-	if not toggled.ok:
-		notice(peer_id, toggled.error.message)
-
-
-func _switch_team(peer_id: int, team: int) -> void:
-	var session_id := player_for_peer(peer_id)
-
-	if session_id == 0 or team < 1 or team > game.config.team_count:
-		return
-
-	if not game.config.allow_team_choice:
-		notice(peer_id, "This server picks the sides.")
-		return
-
-	var id := player_key(session_id)
-
-	if not game.players.has(id):
-		return
-
-	# It lands on the next round, by rule: a player who changed sides half way along a course would carry their old
-	# side's progress into their new side's win (gs-player-class documents the same for changing class).
-	game.sides[id] = team
-	(game.players[id] as WoPlayer).team = team
-
-	var _moved := game.match_node.switch_team(String(id), team, _tick)
-	_broadcast(WoEvents.Kind.TEAM, WoEvents.write_team(session_id, team))
-	notice(peer_id, "You are on the other side from the next round.")
 
 
 ## Everything in the world, to one peer, once its own copy exists. On READY and not on connect: gs-server's signon
@@ -962,233 +794,12 @@ func refresh_player(session_id: int, display_name: String, avatar: GSAvatar) -> 
 	return true
 
 
-func ask_ready() -> void:
-	_ask(WoEvents.Ask.READY, PackedByteArray([0]))
-
-
-## Says something. The server decides what it means and who hears it.
-func ask_say(channel_id: StringName, text: String) -> void:
-	if text.strip_edges() == "":
-		return
-
-	_ask(WoEvents.Ask.SAY, WoEvents.write_say(channel_id, text))
-
-
-func ask_team(team: int) -> void:
-	_ask(WoEvents.Ask.TEAM, WoEvents.write_ask_team(team))
-
-
-## Switch the flashlight. The server owns on/off and answers in the player's replicated state.
-func ask_drop_weapon() -> void:
-	_ask(WoEvents.Ask.DROP_WEAPON, PackedByteArray([0]))
-
-
-func ask_flashlight() -> void:
-	_ask(WoEvents.Ask.FLASHLIGHT, PackedByteArray([0]))
-
-
-## Out, and asking to watch somebody else: +1 next, -1 previous, 0 the other camera.
-func ask_roam() -> void:
-	_ask(WoEvents.Ask.ROAM, WoEvents.write_ask_roam())
-
-
-func ask_spectate(direction: int) -> void:
-	_ask(WoEvents.Ask.SPECTATE, WoEvents.write_ask_spectate(direction))
-
-
 ## Somebody left: their entity and player go, and the roster says so.
 func _apply_leave(reader: GSNetReader) -> void:
 	var session_id := WoEvents.read_player(reader)
 	_release_entity(session_id)
 	game.remove_player(player_key(session_id))
 	roster_changed.emit(session_id)
-
-
-## A weapon lying in the arena, by pickup id.
-func _apply_pickup(reader: GSNetReader) -> void:
-	var lying := WoEvents.read_pickup(reader)
-
-	if bool(lying["ok"]):
-		game.pickups[int(lying["pickup_id"])] = {"weapon": lying["weapon_id"], "at": lying["position"]}
-		pickup_received.emit(int(lying["pickup_id"]), lying["weapon_id"], lying["position"])
-
-
-## A lying weapon was taken, or went.
-func _apply_pickup_gone(reader: GSNetReader) -> void:
-	var gone := WoEvents.read_pickup_gone(reader)
-
-	if bool(gone["ok"]):
-		game.pickups.erase(int(gone["pickup_id"]))
-		pickup_gone_received.emit(int(gone["pickup_id"]), int(gone["by"]))
-
-
-func _on_event(message: GSNetMessage) -> void:
-	var event := message as WoEvent
-
-	if event == null or game == null or net == null or net.is_server:
-		return
-
-	var reader := event.reader()
-
-	if weapon_net.apply(event.kind, reader, game.weapon_layer):
-		return
-
-	match event.kind:
-		WoEvents.Kind.HELLO:
-			_apply_hello(reader)
-		WoEvents.Kind.STAGE:
-			_apply_stage(reader)
-		WoEvents.Kind.TOYS:
-			var told := WoEvents.read_toys(reader)
-			if bool(told["ok"]):
-				_apply_toys(told)
-		WoEvents.Kind.WORLD_IO:
-			var mapped := WoEvents.read_world_io(reader)
-			if bool(mapped["ok"]) and game != null and game.stage != null:
-				game.stage.io_receive(mapped["msg"])
-		WoEvents.Kind.JOIN:
-			_apply_join(reader)
-		WoEvents.Kind.LEAVE:
-			_apply_leave(reader)
-		WoEvents.Kind.TEAM:
-			_apply_team(reader)
-		WoEvents.Kind.PROP:
-			_apply_prop(reader)
-		WoEvents.Kind.PROP_GONE:
-			_apply_prop_gone(reader)
-		WoEvents.Kind.CLOCK:
-			_apply_clock(reader)
-		WoEvents.Kind.ROUND:
-			_apply_round(reader)
-		WoEvents.Kind.PHASE:
-			_apply_phase(reader)
-		WoEvents.Kind.DEATH:
-			_apply_death(reader)
-		WoEvents.Kind.BLAST:
-			var went_off := WoEvents.read_blast(reader)
-
-			if bool(went_off["ok"]):
-				blast_received.emit(went_off["position"], float(went_off["radius"]))
-		WoEvents.Kind.SHATTER:
-			var burst := WoEvents.read_shatter(reader)
-
-			if bool(burst["ok"]):
-				game.prop_shattered.emit(burst["position"], int(burst["material"]))
-		WoEvents.Kind.HIT:
-			var hit := WoEvents.read_hit(reader)
-
-			if bool(hit["ok"]):
-				hit_received.emit(hit["point"], bool(hit["killed"]), bool(hit["headshot"]))
-		WoEvents.Kind.ARMED:
-			_apply_armed(reader)
-		WoEvents.Kind.CHAT:
-			var wire := WoEvents.read_chat(reader)
-
-			if bool(wire["ok"]):
-				chat_received.emit(wire)
-		WoEvents.Kind.NOTICE:
-			var text := WoEvents.read_notice(reader)
-
-			if bool(text["ok"]):
-				notice_received.emit(str(text["text"]))
-		WoEvents.Kind.SPECTATE:
-			_apply_spectate(reader)
-		WoEvents.Kind.PROGRESS:
-			var moved := WoEvents.read_progress(reader)
-
-			if bool(moved["ok"]):
-				progress_received.emit(int(moved["player_id"]), int(moved["kind"]),
-					int(moved["value"]), float(moved["seconds"]))
-		WoEvents.Kind.PICKUP:
-			_apply_pickup(reader)
-		WoEvents.Kind.PICKUP_GONE:
-			_apply_pickup_gone(reader)
-
-
-func _apply_team(reader: GSNetReader) -> void:
-	var side := WoEvents.read_team(reader)
-
-	if bool(side["ok"]):
-		var id := player_key(int(side["player_id"]))
-		game.sides[id] = int(side["team"])
-
-		if game.players.has(id):
-			(game.players[id] as WoPlayer).team = int(side["team"])
-
-		roster_changed.emit(int(side["player_id"]))
-
-
-func _apply_death(reader: GSNetReader) -> void:
-	var death := WoEvents.read_death(reader)
-
-	if bool(death["ok"]):
-		# The fall goes on the player before anybody hears of the death, so the client
-		# that draws it reads the server's pick.
-		var fell: WoPlayer = game.players.get(player_key(int(death["player_id"])))
-		if fell != null and death.has("death"):
-			fell.death = death["death"]
-		death_received.emit(
-			int(death["player_id"]), int(death["by"]), death["why"], death["weapon_id"]
-		)
-
-
-func _apply_armed(reader: GSNetReader) -> void:
-	var armed := WoEvents.read_armed(reader)
-
-	if bool(armed["ok"]):
-		# Noted on the player here, so every client draws the gun in a watched player's hand.
-		var dealt_to: WoPlayer = game.players.get(player_key(int(armed["player_id"])))
-		if dealt_to != null:
-			dealt_to.note_dealt(armed["weapon_id"], game.round_number)
-		armed_received.emit(int(armed["player_id"]), armed["weapon_id"])
-
-
-func _apply_round(reader: GSNetReader) -> void:
-	var round_info := WoEvents.read_round(reader)
-
-	if bool(round_info["ok"]):
-		game.round_number = int(round_info["round"])
-
-		if bool(round_info["began"]):
-			game.phase_elapsed = 0.0
-			game.course_elapsed = 0.0
-
-		round_changed.emit(
-			int(round_info["round"]),
-			bool(round_info["began"]),
-			int(round_info["winner"]),
-			str(round_info["why"])
-		)
-
-
-func _apply_phase(reader: GSNetReader) -> void:
-	var moved := WoEvents.read_phase(reader)
-
-	if bool(moved["ok"]):
-		game.phase = int(moved["phase"])
-		game.phase_elapsed = 0.0
-
-		if game.stage != null and game.stage.is_course():
-			game.stage.gate_closed = game.phase == game.Phase.COUNTDOWN \
-				or game.phase == game.Phase.IDLE
-
-		phase_received.emit(int(moved["phase"]))
-
-
-func _apply_spectate(reader: GSNetReader) -> void:
-	var view := WoEvents.read_spectate(reader)
-
-	if bool(view["ok"]) and game.spectate != null:
-		game.spectate.apply_view(
-			player_key(int(view["viewer"])),
-			int(view["mode"]),
-			player_key(int(view["target"])) if int(view["target"]) != 0 else &"",
-			player_key(int(view["killer"])) if int(view["killer"]) != 0 else &"",
-			view["death_at"]
-		)
-		spectate_received.emit(
-			int(view["viewer"]), int(view["mode"]), int(view["target"])
-		)
 
 
 func _apply_hello(reader: GSNetReader) -> void:
@@ -1452,21 +1063,6 @@ func _apply_prop_gone(reader: GSNetReader) -> void:
 
 	if behaviour.prop != null and is_instance_valid(behaviour.prop):
 		behaviour.prop.queue_free()
-
-
-func _apply_clock(reader: GSNetReader) -> void:
-	var clock := WoEvents.read_clock(reader)
-
-	if not bool(clock["ok"]):
-		return
-
-	game.round_number = int(clock["round"])
-	game.phase_elapsed = float(clock["elapsed"])
-	game.course_elapsed = float(clock["course_elapsed"])
-	game.phase = int(clock["phase"])
-	game.remote_finished = int(clock["finished"])
-	game.remote_alive = int(clock["alive"])
-	game.remote_playable = bool(clock["playable"])
 
 
 func describe() -> Dictionary:
