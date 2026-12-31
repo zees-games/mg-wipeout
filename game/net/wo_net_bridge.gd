@@ -421,7 +421,7 @@ func _on_player_added(id: StringName) -> void:
 		return
 
 	var identity := _build_entity(player, peer_for_player(session_id))
-	var registered := net.registry.register(identity, 0, net.clock.tick, net.config)
+	var registered: GSResult = net.registry.register(identity, 0, net.clock.tick, net.config)
 
 	if not registered.ok:
 		GSLog.warn(CHANNEL, "could not replicate a player", {"error": str(registered.error)})
@@ -623,7 +623,7 @@ func _replicate_body(behaviour: GSNetBehaviour, body: Node3D) -> int:
 	identity.always_relevant = true
 	body.add_child(identity)
 
-	var registered := net.registry.register(identity, 0, net.clock.tick, net.config)
+	var registered: GSResult = net.registry.register(identity, 0, net.clock.tick, net.config)
 
 	if not registered.ok:
 		GSLog.warn(CHANNEL, "could not replicate a body", {"error": str(registered.error)})
@@ -902,7 +902,7 @@ func _apply_join(reader: GSNetReader) -> void:
 		# By session, not a wire peer id (JOIN carries none): `is_owner` compares against THIS registry's local peer.
 		# HELLO precedes every JOIN, but [method _apply_hello] still claims a player that got here first.
 		var identity := _build_entity(player, _mirror_owner(session_id))
-		var registered := net.registry.register(
+		var registered: GSResult = net.registry.register(
 			identity, int(join["net_id"]), net.clock.tick, net.config
 		)
 
@@ -950,7 +950,7 @@ func _claim_local_player() -> void:
 	GSLog.debug(CHANNEL, "claimed the local player after HELLO", {
 		"session": local_player_id, "net_id": mine.identity.net_id,
 	})
-	var _changed := net.registry.change_owner(mine.identity.net_id, claimed)
+	var _changed: GSResult = net.registry.change_owner(mine.identity.net_id, claimed)
 
 
 ## A prop or a chopper the server has put out.
@@ -1008,7 +1008,7 @@ func _apply_prop(reader: GSNetReader) -> void:
 	identity.always_relevant = true
 	body.add_child(identity)
 
-	var registered := net.registry.register(identity, net_id, net.clock.tick, net.config)
+	var registered: GSResult = net.registry.register(identity, net_id, net.clock.tick, net.config)
 
 	if not registered.ok:
 		GSLog.warn(CHANNEL, "could not mirror a body", {"error": str(registered.error)})
