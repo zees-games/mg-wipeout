@@ -511,6 +511,9 @@ var _round: Object = ClassDB.instantiate(&"GSSimRoundModule")
 ## Keeps enough people in the round for there to be one: two sides with somebody on each, because a side with nobody
 ## ends an elimination round on the first tick (a one-person server would cycle rounds several times a second).
 ## A stand-in is removed the moment a person takes their place.
+var _bot_pool: Array = WoGame.BOT_NAMES
+var _bot_fallback: Array = GSBotNames.POOL
+
 func _game_tick(_tick: int, delta: float) -> void:
 	_round.game_tick(self, delta, ROSTER_INTERVAL)
 
