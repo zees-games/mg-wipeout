@@ -514,56 +514,9 @@ var _round: Object = ClassDB.instantiate(&"GSSimRoundModule")
 var _bot_pool: Array = WoGame.BOT_NAMES
 var _bot_fallback: Array = GSBotNames.POOL
 
-func _game_tick(_tick: int, delta: float) -> void:
-	_round.game_tick(self, delta, ROSTER_INTERVAL)
-
-
 ## Each session's ping onto its player, for the Tab board. gs-server already keeps it.
 func _note_pings() -> void:
 	_round.note_pings(self)
-
-
-func _keep_the_round_full() -> void:
-	var world := game as WoGame
-
-	if world == null or bridge == null or _quota == null:
-		return
-
-	# People only. Stand-ins and bots put in by hand (a test, an admin) are never in `_bot_ids` and stay outside the
-	# count. A leaver is gone from `players` once the bridge removes them.
-	var humans := 0
-
-	for id: StringName in world.players:
-		if not (world.players[id] as WoPlayer).is_bot:
-			humans += 1
-
-	# Forget any that have gone for some other reason — a round reset, an admin — so the
-	# count below is of stand-ins that actually exist.
-	for index in range(_bot_ids.size() - 1, -1, -1):
-		if not world.players.has(_bot_ids[index]):
-			_bot_ids.remove_at(index)
-
-	# `wo_bots 0` takes the stand-ins out as well as not adding more: a switch that left the
-	# ones already in until a map change would be an operator with no way to empty a server.
-	var wanted := 0
-
-	if _bots == null or _bots.get_bool():
-		var slots: int = server.config.max_players if server != null and server.config != null else -1
-		wanted = _quota.wanted(humans, slots)
-
-	for _i in range(maxi(wanted - _bot_ids.size(), 0)):
-		var bot: WoPlayer = bridge.call("add_bot", _bot_name(world))
-
-		if bot == null:
-			break
-
-		_bot_ids.append(bot.player_id)
-
-	# Newest first, so the stand-in a person replaces is the one that arrived last and the
-	# ones that have been playing longest keep playing.
-	while _bot_ids.size() > wanted:
-		var leaving: StringName = _bot_ids.pop_back()
-		bridge.call("remove_player", WoNetBridge.session_of(leaving))
 
 
 ## Names for the stand-ins, so a scoreboard of four of them is readable: one nobody in
