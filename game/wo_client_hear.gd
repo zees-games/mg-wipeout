@@ -225,17 +225,12 @@ func _hear_the_world() -> void:
 	# Everybody else's weapons, from each rig as it is built.
 	game.player_armed.connect(func(id: StringName, _weapon: StringName) -> void:
 		var armed: WoPlayer = game.players.get(id)
-		if armed == null or armed == player or armed.weapons == null:
+		if _frame == null or armed == null or armed == player or armed.weapons == null:
 			return
-		if armed.weapons.used.is_connected(_on_rig_used.bind(armed)):
-			return
-		armed.weapons.used.connect(_on_rig_used.bind(armed))
+		var heard := Callable(_frame, &"rig_shot").bind(armed, self)
+		if not armed.weapons.used.is_connected(heard):
+			armed.weapons.used.connect(heard)
 	)
-
-
-func _on_rig_used(outcome: GSWeaponOutcome, armed: WoPlayer) -> void:
-	if audio != null and is_instance_valid(armed):
-		var _heard := audio.on_weapon(armed.global_position, ZeeWeaponNet.kind_number(outcome.kind))
 
 
 func _hear_phase(phase: int) -> void:

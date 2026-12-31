@@ -444,6 +444,8 @@ func _adopt(candidate: WoPlayer) -> void:  # hot-script: wiring once per adopted
 		if player.sampler != null:
 			settings.bind_look(player.sampler.tunables)
 
+	_name_roam_key()
+
 	if hud != null:
 		hud.bind(game, player)
 
@@ -535,6 +537,9 @@ func _build_settings() -> void:
 		settings.bind_look(_sampler.tunables)
 
 	break_fx.follow(settings.settings)
+	settings.settings.changed.connect(func(_name: StringName, _value: Variant, _why: StringName) -> void:
+		_name_roam_key())
+	settings.settings.reloaded.connect(_name_roam_key)
 
 	if audio != null:
 		settings.bind_audio(audio.manager)
@@ -662,13 +667,9 @@ func _hear_the_wire() -> void:
 
 	bridge.blast_received.connect(func(at: Vector3, _radius: float) -> void:
 		var _heard := audio.on_blast(at))
-	bridge.weapon_used_by.connect(func(session_id: int, _times: int, kind: int) -> void:
+	if _frame != null:
 		# Your own is heard from your own rig, a round trip sooner. See `_arm_locally`.
-		if session_id == _watch_id:
-			return
-		var who: WoPlayer = game.players.get(WoNetBridge.player_key(session_id))
-		if who != null:
-			var _heard := audio.on_weapon(who.global_position, kind))
+		bridge.weapon_used_by.connect(Callable(_frame, &"wire_shot").bind(self))
 	bridge.notice_received.connect(func(_text: String) -> void:
 		var _heard := audio.deny())
 
@@ -788,13 +789,10 @@ func _on_view_rules_changed() -> void:
 			_place_camera()
 
 
-## gs-sim's client frame ([code]GSSimWipeoutView[/code]), and the two commands the drawn gun is given in turn: it
-## compares the one it gets with the one before.
-var _frame: Object = ClassDB.instantiate(&"GSSimWipeoutView") if GSSim.has(&"wipeout_view") else null
+## The two commands the drawn gun is given in turn: gs-sim compares the one it gets with the one before.
 var _round_frame: RefCounted = WoRoundFrame.native
 var _frame_figures: RefCounted = _make_frame_figures()
 var _behaviour := GSWeaponBehaviour
-var _roam_binding := WoBindings.ROAM
 var _free_cam_type := GSSpectatorFreeCam
 var _gun_command := GSWeaponCommand.new()
 var _gun_command_last := GSWeaponCommand.new()
@@ -803,67 +801,6 @@ var _gun_command_last := GSWeaponCommand.new()
 func _stamp(command: GSFpsCommand) -> void:
 	if _frame != null and command != null:
 		_frame.stamp_client(self, command)
-
-
-## Seconds the drawn gun must be quiet before the server's count may overwrite it: longer than a
-## shot's trip to the server and its snapshot back, so no shot still in flight is undone.
-const DRAWN_SETTLE_SEC := 0.6
-
-
-## Brings the drawn gun's magazine and reserve (what the HUD counts) to the server's once quiet for [constant
-## DRAWN_SETTLE_SEC]: online from the owner-only snapshot fields, offline from the world's rig. True when it changed
-## anything. The drawn gun predicts, so a refused shot or a refill leaves it wrong and nothing else corrects it.
-func correct_drawn() -> bool:
-	if weapons == null or weapons.arsenal == null or _drawn_quiet < DRAWN_SETTLE_SEC:
-		return false
-
-	var source := _server_count()
-
-	if source.is_empty() or bool(source.busy):
-		return false
-
-	var arsenal := weapons.arsenal
-	var held := arsenal.current()
-
-	if held == null or int(source.slot) != arsenal.current_slot() or arsenal.is_reloading() or arsenal.is_switching():
-		return false
-
-	var changed := false
-
-	if held.def.uses_magazine() and held.magazine != int(source.magazine):
-		held.magazine = clampi(int(source.magazine), 0, held.def.magazine)
-		changed = true
-
-	if held.def.ammo_type != &"" and not held.def.infinite_reserve \
-			and arsenal.ammo().count(held.def.ammo_type) != int(source.reserve):
-		arsenal.ammo().set_count(held.def.ammo_type, maxi(int(source.reserve), 0))
-		changed = true
-
-	return changed
-
-
-## The server's count for this player's gun: `{magazine, reserve, slot, busy}`, or empty.
-func _server_count() -> Dictionary:
-	if _offline:
-		var world: ZeeWeaponRig = player.weapons if player != null else null
-		if world == null or world == weapons or world.arsenal == null or world.arsenal.current() == null:
-			return {}
-		var def := world.current_def()
-		return {
-			"magazine": world.arsenal.current().magazine,
-			"reserve": world.arsenal.ammo().count(def.ammo_type) if def.ammo_type != &"" else 0,
-			"slot": world.arsenal.current_slot(),
-			"busy": world.arsenal.is_reloading() or world.arsenal.is_switching(),
-		}
-
-	var mine: Variant = bridge._behaviours.get(_watch_id) if bridge != null else null
-	if not (mine is WoPlayerNet):
-		return {}
-	var behaviour := mine as WoPlayerNet
-	return {
-		"magazine": behaviour.net_magazine, "reserve": behaviour.net_reserve, "slot": behaviour.net_slot,
-		"busy": behaviour.net_reloading or behaviour.net_switching,
-	}
 
 
 ## A hit the server confirmed for this player's shot: the marker, and zee's red burst on the body
@@ -917,15 +854,15 @@ func is_roaming() -> bool:
 		and game.spectate.is_roaming(player.player_id)
 
 
-## The key an action is on, as the player has it bound.
-func _key(action: StringName) -> String:
-	if settings != null and settings.bindings != null:
-		var text := settings.bindings.key_for(action)
-		if text != "":
-			return text
+## The roam key's bound text, for the spectator line. Set when it can change: on adopting a player and on a setting.
+func _name_roam_key() -> void:
+	if game == null or game.spectate == null:
+		return
 
-	var row := WoBindings.make().row_for_action(action)
-	return str(row.get("default", action))
+	var text := settings.bindings.key_for(WoBindings.ROAM) if settings != null and settings.bindings != null else ""
+	if text == "":
+		text = str(WoBindings.make().row_for_action(WoBindings.ROAM).get("default", WoBindings.ROAM))
+	game.spectate.roam_key = text
 
 
 ## Asks for the next or previous person to watch, or the other camera.
@@ -1021,11 +958,6 @@ func _touch_ignores(position: Vector2) -> bool:
 ## True while the touch controls may act: alive, playing, not under the cover.
 func touch_live() -> bool:
 	return player != null and player.is_alive() and not is_spectating() and not _covered()
-
-
-## Fire: the mouse, or a thumb (or auto-fire) on the overlay's fire button.
-func _fire_held() -> bool:
-	return _firing or (_touch != null and not is_spectating() and _touch.is_held(WoTouch.FIRE))
 
 
 ## A weapon step through the same wheel the previous/next-weapon actions drive.

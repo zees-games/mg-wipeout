@@ -2,7 +2,7 @@ extends ZeeHeldFigure
 
 ## What somebody ELSE looks like: the family's default other player ([GSPlayerFigure]) at its stock side tint, the held weapon
 ## drawn in the right hand ([ZeeHeldFigure]). Client side only; top level, placed by the client every frame.
-## Somebody else's shot sounds from the counter (`WoAudio.on_weapon`); the hand draws the flash and the tracer.
+## Somebody else's shot sounds from the counter (gs-sim's `wire_shot`); the hand draws the flash and the tracer.
 
 
 ## Whether this figure is drawn carrying something in both hands: a prop on the gravity gun.

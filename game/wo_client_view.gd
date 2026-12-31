@@ -127,6 +127,8 @@ var _rig_height: float = 0.0
 
 ## Held buttons, read once a tick rather than sampled from an event queue.
 var _firing: bool = false
+## gs-sim's client frame ([code]GSSimWipeoutView[/code]): stamps, draws and hears; null without the library.
+var _frame: Object = ClassDB.instantiate(&"GSSimWipeoutView") if GSSim.has(&"wipeout_view") else null
 
 var _alt: bool = false
 
@@ -270,12 +272,8 @@ func _arm_locally(weapon_id: StringName = &"") -> void:
 
 	# Your own shots, from your own rig: a predicted use, heard the tick it happens rather
 	# than when the server's snapshot says it did. At the camera, so it is at full volume.
-	weapons.used.connect(func(outcome: GSWeaponOutcome) -> void:
-		if audio != null and camera != null:
-			var _heard := audio.on_weapon(
-				camera.global_position, ZeeWeaponNet.kind_number(outcome.kind)
-			)
-	)
+	if _frame != null:
+		weapons.used.connect(Callable(_frame, &"own_shot").bind(self))
 
 	_select_locally(weapon_id)
 
@@ -343,7 +341,7 @@ func _disarm_locally() -> void:
 
 func _build_hud() -> void:
 	hud = WoHud.new()
-	# The counter reads the gun this player sees (corrected from the server's by correct_drawn).
+	# The counter reads the gun this player sees (corrected from the server's by gs-sim's `correct`).
 	hud.weapons_fn = func() -> ZeeWeaponRig: return weapons
 	hud.name = "Hud"
 	add_child(hud)

@@ -255,22 +255,6 @@ static func sound_recipes() -> Dictionary:
 	}
 
 
-static func weapon_sound(kind: int) -> StringName:
-	match kind:
-		ZeeWeaponNet.KIND_SHOT:
-			return WEAPON_SHOT
-		ZeeWeaponNet.KIND_SWING:
-			return WEAPON_SWING
-		ZeeWeaponNet.KIND_SPAWN:
-			return WEAPON_LAUNCH
-		ZeeWeaponNet.KIND_BEAM:
-			return WEAPON_BEAM
-		ZeeWeaponNet.KIND_THROW:
-			return WEAPON_THROW
-		_:
-			return &""
-
-
 static func _placed(
 	id: StringName,
 	max_distance: float,
@@ -404,11 +388,6 @@ func on_finale() -> bool:
 
 func on_pickup(at: Vector3) -> bool:
 	return play_at_point(PICKUP, at)
-
-
-func on_weapon(at: Vector3, kind: int) -> bool:
-	var id := weapon_sound(kind)
-	return play_at_point(id, at) if id != &"" else false
 
 
 ## The announcer counting the gate down, at [param second] (3, 2, 1).

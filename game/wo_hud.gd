@@ -21,7 +21,7 @@ var ammo: GSAmmoCounter = null
 var weapon_icon: GSWeaponIconPlate = null
 
 ## The rig the counter reads: the gun this client draws (`WoClient.weapons`), which
-## `WoClient.correct_drawn` brings to the server's count once quiet.
+## gs-sim's client frame brings to the server's count once quiet.
 var weapons_fn: Callable = Callable()
 
 ## Four ticks round the crosshair for a hit the server confirmed. See [method confirm_hit].

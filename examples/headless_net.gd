@@ -624,7 +624,7 @@ func _test_the_final_death_crosses() -> void:
 
 
 ## The weapon-feel pass's wire half (`WoGame.hit_landed` -> HIT -> `hit_received`, and the owner-only magazine
-## `WoClient.correct_drawn` adopts); `headless_run` proves only the offline half. Armed: removing the bridge's HIT
+## gs-sim's `correct_drawn` adopts); `headless_run` proves only the offline half. Armed: removing the bridge's HIT
 ## send fails the first check; `_broadcast` the second.
 func _test_a_hit_is_the_shooters() -> void:
 	_section("a shot that lands is told to the shooter alone, and the drawn gun takes the server's count")
@@ -704,10 +704,10 @@ func _test_a_hit_is_the_shooters() -> void:
 	client.set(&"_offline", false)
 	client.set(&"_watch_id", SESSION)
 	client.set(&"_drawn_quiet", 0.0)
-	var early: bool = client.call(&"correct_drawn")
+	var early: bool = client._frame.correct_drawn(client)
 	var drawn_early := rig.arsenal.current().magazine
 	client.set(&"_drawn_quiet", 1.0)
-	var corrected: bool = client.call(&"correct_drawn")
+	var corrected: bool = client._frame.correct_drawn(client)
 	_check(not early and drawn_early != server_mag and corrected and rig.arsenal.current().magazine == server_mag,
 		"the drawn gun takes the server's count once quiet, and not before",
 		"before %d, after %d, server %d" % [drawn_early, rig.arsenal.current().magazine, server_mag])
