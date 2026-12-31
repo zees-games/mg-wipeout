@@ -79,6 +79,8 @@ var _seen_fire_seq: int = 0
 
 ## Both halves of a tick, a peer's command and the step, in gs-sim. The server and the predictor call it directly; the two
 ## methods below are for a script that calls or extends them.
+var _seat_wire: Object = WoSeatWire.seat
+var _scale := GSFpsNetSync
 var _work: RefCounted = WoSeatWire.player_work
 
 ## Retained, not cleared: a player whose packet was lost keeps moving in a straight line

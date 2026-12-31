@@ -12,7 +12,11 @@ var net_position: Vector3 = Vector3.ZERO
 var net_rotation: Quaternion = Quaternion.IDENTITY
 
 
+var _body_mirror := GSSimBodyMirror.new()
+
+
 func _register_net_vars() -> void:
+	_body_mirror.bind(self, "wo_prop_net.gd", "prop")
 	replicate(&"net_position", GSNetVar.Type.VECTOR3_POSITION).interpolated()
 	# Smallest-three, nine bits an element. A tumbling crate's orientation does not need
 	# more: the error is under a degree, and nobody aligns a falling crate to a degree.

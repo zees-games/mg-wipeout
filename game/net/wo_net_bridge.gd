@@ -110,6 +110,9 @@ var avatar_fn: Callable = Callable()
 var _entities: Node = null
 
 ## session id -> [WoPlayerNet].
+var _packet_type := WoNetCommand
+var _seat_wire: Object = WoSeatWire.seat
+var _scale := GSFpsNetSync
 var _behaviours: Dictionary = {}
 
 ## The next session id for a bot, kept well above gs-server's: a player called `bot` parses
@@ -716,27 +719,7 @@ func announce_armed(player_id: StringName, weapon_id: StringName) -> void:
 
 
 func server_tick(tick: int) -> void:
-	_tick = tick
-	_game_ticked_for = -1
-
-	if net != null:
-		_in_server_tick = true
-		net.server_tick(tick)
-		_in_server_tick = false
-
-		for net_id in _unregistered_in_tick:
-			if not net.registry.has(net_id):
-				net.history.forget(net_id)
-
-		_unregistered_in_tick.clear()
-
-	# Belt and braces: `net.server_tick` drives the entities and the first player behaviour calls
-	# `ensure_game_ticked`. A server with nobody on it has no behaviours, and a world that ticked only when somebody
-	# was connected would stop its round clock between players.
-	ensure_game_ticked(tick)
-
-	if tick % CLOCK_EVERY == 0:
-		_broadcast(WoEvents.Kind.CLOCK, _clock_body())
+	GSSimWipeoutWatch.tick_server(self, tick)
 
 
 func _clock_body() -> PackedByteArray:
@@ -752,79 +735,11 @@ func _clock_body() -> PackedByteArray:
 
 
 func ensure_game_ticked(tick: int) -> void:
-	if _game_ticked_for == tick or game == null:
-		return
-
-	_game_ticked_for = tick
-
-	WoSeatWire.commands(_behaviours)
-	game.tick_once(tick)
-
-	# After the world moved everything, before the snapshot is built: a body pulled before the physics step would
-	# replicate where it was last tick, correct data at the wrong instant.
-	WoSeatWire.pull_world(_behaviours, _bodies, _toy_nets)
+	GSSimWipeoutWatch.tick_world(self, tick)
 
 
 func client_tick(tick: int, command: GSFpsCommand, slot: int = 0, grab: bool = false) -> void:
-	if net == null or net.is_server or game == null:
-		return
-
-	_tick = tick
-
-	var packet := WoNetCommand.new()
-	packet.tick = tick
-	packet.delta = net.clock.tick_duration()
-	packet.move = command if command != null else GSFpsCommand.new()
-	packet.slot = slot
-	packet.grab = grab
-
-	# Into the local history BEFORE predicting: reconciliation replays it.
-	net.local_inputs().push(packet)
-
-	# The behaviour simulates from `last_move` on a fresh tick and on a replayed one alike —
-	# the predictor's replay sets it through `_net_apply_input`, and this is the fresh tick's
-	# equivalent.
-	var mine: WoPlayerNet = _behaviours.get(local_player_id)
-
-	if mine != null:
-		mine.last_move = packet.move
-		mine.last_slot = slot
-		mine.last_grab = grab
-
-		if mine.player != null:
-			mine.player.wanted_slot = slot
-
-	if link != null:
-		var payload := net.encode_ack()
-		var writer := GSNetWriter.new()
-		GSNetInput.write_batch(writer, _input_copies(packet))
-		payload.append_array(writer.to_bytes())
-		link.send_input(payload)
-
-	# One predicted player, and nothing else: the props are drawn from snapshots, and the
-	# course is posed by the predicted player's own controller at each tick it simulates.
-	if _client_ticked_for != tick:
-		_client_ticked_for = tick
-
-		# Through the predictor, which remembers each tick: a snapshot can only skip its replay when the
-		# tick it describes was remembered.
-		net.predict_tick(tick, packet)
-
-		# The clock a client shows, advanced between the twice-a-second messages that
-		# correct it. Without this the round timer ticks in half-second steps.
-		game.phase_elapsed += net.clock.tick_duration()
-
-		if game.phase == game.Phase.COURSE:
-			game.course_elapsed += net.clock.tick_duration()
-
-
-## [param packet] and the commands before it from the local replay history, oldest first,
-## for one input packet. See [constant INPUT_COPIES].
-func _input_copies(packet: GSNetInput) -> Array:
-	var batch: Array = Array(net.local_inputs().recent(INPUT_COPIES, packet.tick - 1))
-	batch = batch.slice(maxi(0, batch.size() - (INPUT_COPIES - 1)))
-	batch.append(packet)
-	return batch
+	GSSimWipeoutWatch.tick_client(self, tick, command, slot, grab)
 
 
 func receive_input(peer_id: int, payload: PackedByteArray) -> GSResult:
