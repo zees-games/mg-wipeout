@@ -40,6 +40,12 @@ static func _make_mind(entity_id: int) -> Array[Variant]:
 	return [GSFpsCommand.new(), GSFpsCommand.new(), GSRandomStream.new(entity_id).stream(&"gs_bot_aim")._key]
 
 
+## Stage construction writes the static route and the random keys before the first tick.
+func prepare(game: Node3D) -> void:
+	if _native != null:
+		_on_due(game)
+
+
 ## Brings the course, the rules and the draws up to date.
 # native-twin: GSSimDueWatch.due
 func _ready_for(game: Node3D) -> bool:

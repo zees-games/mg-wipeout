@@ -21,6 +21,13 @@ var zones_own := false
 var _sent: Array[Array] = [[]]
 
 
+func build(p_doc: Dictionary) -> GSResult:
+	var built := super.build(p_doc)
+	if built.ok:
+		var _initial_zones: Variant = zones_native()
+	return built
+
+
 func clear(keep_toys: bool = false) -> void:
 	super(keep_toys)
 	_zones = null

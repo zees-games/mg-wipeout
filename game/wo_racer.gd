@@ -20,6 +20,8 @@ const SPEC := [
 	["risk", 0.0, 100.0, 15.0, 40.0, 70.0, 90.0, "Chance in a hundred a stand-in takes the faster, riskier branch at a fork."],
 ]
 
+var _spec: Array = SPEC
+
 const COL_FIELD := 0
 const COL_MIN := 1
 const COL_MAX := 2

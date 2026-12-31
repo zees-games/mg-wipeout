@@ -116,6 +116,7 @@ enum Seen { KNOCKED, LANDED, FELL, SENT, CROSSED, FINISHED }
 
 ## The players' after-moves in one gs-sim call.
 var _after := WoAfter.new()
+var _world_mask := 0
 
 var prop_damage: GSPropDamage = null
 
@@ -237,6 +238,8 @@ func _ready() -> void:
 	racer.mistakes = config.bot_mistakes
 
 	_build_physics()
+	_world_mask = physics.layer_mask(&"world") if physics != null else 0
+	var _lights := flashlight_conf()
 	if not body_rules.changed.is_connected(_on_body_rules_changed):
 		body_rules.changed.connect(_on_body_rules_changed)
 	_apply_gravity()
@@ -1260,6 +1263,8 @@ func build_stage(doc: Dictionary) -> GSResult:
 		stage.io.begin(_tick)
 
 	_refresh_overviews()
+	_stage_mood = WoFlashlight.mood_of(String(stage.id()))
+	runners.prepare(self)
 
 	# Last, once it is all standing: the bridge answers this by sending the document.
 	world_rebuilt.emit()
@@ -1708,13 +1713,7 @@ func _disarm(player: WoPlayer) -> void:
 
 
 func _advance_pickups() -> void:
-	if pickups.is_empty() or _watch == null:
-		return
-
-	var near: PackedInt32Array = _watch.reached(players.values(), pickups.values(), PICKUP_REACH + 0.7)
-
-	if not near.is_empty():
-		_on_pickups_reached(near)
+	GSSimWipeoutWatch.game_pickups(self)
 
 
 ## Runners stand at guns that lie: [param near] is pairs of a seat and a pickup, in the roster's and the pickups' order.
@@ -1748,17 +1747,7 @@ func weapon_command_for(player: WoPlayer) -> GSWeaponCommand:
 
 # native-twin: GSSimArmedTurn.run_course
 func _advance_weapons() -> void:
-	if combat == null or not (phase == Phase.FINALE or _io_gun_phase()):
-		return
-
-	_arm_for_io_course()
-	weapon_layer.tick()
-
-	if _hands == null or _turn == null or physics == null:
-		return
-
-	var everybody: Array = players.values()  # perf-lint: allow untyped_array Dictionary.values()
-	_turn.run_course(self, everybody, _hands.triggers(everybody), Phase.FINALE, physics.layer_mask(&"world"))
+	GSSimWipeoutWatch.game_weapons(self)
 
 
 ## What a shot does to the toys. A subclass may answer its own, here and in the hooks below: gs-sim calls one only when a
@@ -1784,17 +1773,7 @@ func _shoot_io(shooter: WoPlayer, shot: GSShot) -> void:
 
 
 func _advance_grabs(delta: float) -> void:
-	if phase != Phase.FINALE and phase != Phase.HANDOVER:
-		return
-
-	if _hands == null:
-		return
-
-	var everybody: Array = players.values()  # perf-lint: allow untyped_array Dictionary.values()
-	var asked: PackedInt32Array = _hands.grabs(everybody, phase == Phase.FINALE, delta)
-
-	for i in range(0, asked.size(), 2):
-		_on_hand_asked(everybody[asked[i]] as WoPlayer, asked[i + 1])
+	GSSimWipeoutWatch.game_grabs(self, delta)
 
 
 ## One rare thing [param player]'s hands do: see [enum Hand].
@@ -1823,46 +1802,12 @@ func _on_hand_asked(player: WoPlayer, what: int) -> void:
 
 ## A thrown prop that meets somebody hurts them, by its momentum, and knocks them back.
 func _watch_thrown() -> void:
-	if _thrown.is_empty() or combat == null or _watch == null:
-		return
-
-	var seen: Array = _watch.thrown(players.values(), _thrown, _tick, config.throw_hurt_speed)
-
-	for instance_id: int in seen[0]:
-		_thrown.erase(instance_id)
-
-	var hits: PackedInt64Array = seen[1]
-
-	for i in range(0, hits.size(), 2):
-		var instance_id := hits[i + 1]
-		_on_hit_by_thrown(players.values()[hits[i]], props.get_prop(instance_id), StringName(_thrown[instance_id]["by"]))
+	GSSimWipeoutWatch.game_thrown(self)
 
 
 ## A prop [param by] threw touches [param player]: hurt and shoved, once in twenty ticks, and never by their own throw.
 func _on_hit_by_thrown(player: WoPlayer, prop: GSPropInstance, by: StringName) -> void:
-	var id := player.player_id
-
-	if id == by or prop == null or not player.is_alive() or int(_thrown_hit.get(id, -1000)) > _tick - 20:
-		return
-
-	_thrown_hit[id] = _tick
-	var velocity := prop.body().linear_velocity
-	var speed := velocity.length()
-	var thrower: WoPlayer = players.get(by)
-	var damage := GSDamage.make(
-		thrower.entity_id if thrower != null else 0, player.entity_id,
-		prop.def.mass * speed * config.throw_damage_per_impulse, null
-	)
-	damage.point = player.controller.state.position + Vector3(0.0, 0.9, 0.0)
-	damage.direction = velocity.normalized()
-	damage.tick = _tick
-	damage.context = {"why": DIED_THROWN}
-	var _applied := combat.apply_damage(damage)
-
-	var shove := velocity
-	shove.y = 0.0
-	player.controller.state.velocity += shove.normalized() * minf(speed * 0.6, 12.0) + Vector3.UP * 4.0
-	player.controller.state.mode = GSFpsState.Mode.AIR
+	GSSimWipeoutWatch.game_impact(self, player, prop, by)
 
 
 func _on_prop_exploded(
@@ -1943,51 +1888,7 @@ func current_tick() -> int:
 
 
 func _step(delta: float) -> void:
-	# Under the client's load cover only the local body moves, and only while the gate settles it. The clock, stage,
-	# stand-ins, pickups and combat wait: a countdown or fall counted behind the cover would be a race the player
-	# never saw.
-	if is_covered():
-		for id: StringName in players:
-			var body: WoPlayer = players[id]
-			if body.sampler != null:
-				body.simulate(_tick, delta)
-		return
-
-	if _clock != null:
-		_clock.wipeout(self, delta, _watch)
-
-	if authoritative:
-		_advance_flashlights()
-
-	if stage != null:
-		GSSimWipeoutAfter.pose_stage(stage, _tick)
-
-	_drive_bots()
-
-	_after.step_roster(stage, players, _tick, delta)
-
-	_use_io()
-	# Progress first: a map teleport or kill in this tick must not take a runner who has just finished.
-	_watch_progress()
-	_step_io()
-	_advance_pickups()
-	_advance_grabs(delta)
-	_watch_thrown()
-	_advance_weapons()
-
-	if authoritative:
-		_advance_toys(delta)
-
-	if combat != null:
-		combat.tick(_tick, delta)
-
-	if spectate != null:
-		spectate.advance(_tick)
-
-	if not sides_are_playable() and phase == Phase.IDLE:
-		return
-
-	match_node.tick(_tick)
+	GSSimWipeoutWatch.step_game(self, delta)
 
 
 ## A barrel's blast at its centre, m/s to a toy (gs-props' `blast`).
@@ -1998,11 +1899,7 @@ const TOY_BLAST_SPEED := 12.0
 ## runner is never slowed by one (people are not on the toys' layer). Then the box's own tick
 ## (the awake cap, a ball in the water sent home). Server side.
 func _advance_toys(delta: float) -> void:
-	if stage == null or stage.toys == null or stage.toys.count() == 0:
-		return
-	if _watch != null:
-		_watch.push_toys(players.values(), stage.toys)
-	stage.toys.advance(delta)
+	GSSimWipeoutWatch.game_toys(self, delta)
 
 
 func _cfg() -> WoConfig:
@@ -2041,31 +1938,7 @@ func set_tick_rate(rate: int) -> bool:
 ## Falls, checkpoints and the finish: everything about a runner that is the server's to say.
 ## The fall is a height, not a trigger volume: something falling fast crosses a thin trigger between two ticks.
 func _watch_progress() -> void:
-	if stage == null or stage.doc.is_empty() or _watch == null:
-		return
-
-	var zones: Variant = stage.zones_native()
-	var flags := (1 if stage.is_course() and phase == Phase.COURSE else 0) | (2 if authoritative else 0) \
-		| (4 if zones != null and stage.zones_own else 0)
-	var seats := players.values()
-	var seen: PackedFloat64Array = _watch.progress(seats, stage, zones, stage.water_height(), flags)
-
-	for i in range(0, seen.size(), 3):
-		var player: WoPlayer = seats[int(seen[i])]
-
-		match int(seen[i + 1]):
-			Seen.KNOCKED:
-				_on_course_knock(player)
-			Seen.LANDED:
-				var over := seen[i + 2] - config.fall_safe_height
-				if over > 0.0 and config.fall_damage_per_metre > 0.0:
-					var _charged := _hurt_on_course(player, over * config.fall_damage_per_metre, DIED_LANDED, Vector3.ZERO)
-			Seen.FELL:
-				_fell(player)
-			_:
-				# A blow above may have ended the course, or this player's.
-				if phase == Phase.COURSE and not player.finished:
-					_on_passed(player, int(seen[i + 1]), int(seen[i + 2]))
+	GSSimWipeoutWatch.game_progress(self)
 
 
 ## A runner reached the zone [param which] of kind [param what] (one of [enum Seen]).
@@ -2132,10 +2005,7 @@ func _finish(player: WoPlayer) -> void:
 ## sometimes get it wrong. In a final death: get something in its hands and use it. All of it is
 ## gs-sim's; a course that is a map's own world has no route, and [WoIoBot] steers there.
 func _drive_bots() -> void:
-	racer.mistakes = config.bot_mistakes
-	var mode := 0 if phase == Phase.IDLE or phase == Phase.COUNTDOWN else (2 if phase == Phase.FINALE else 1)
-
-	_drive_io(runners.run(self, mode))
+	GSSimWipeoutWatch.game_bots(self)
 
 
 ## The stock death reactions plus this game's [constant FLING]. One list for both ends.

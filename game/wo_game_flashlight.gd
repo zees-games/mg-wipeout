@@ -7,6 +7,7 @@ const WoFlashlight := preload("wo_flashlight.gd")
 var flashlight_config: GSFlashlightConfig = null
 var flashlight_binder: GSGameConfigBinder = null
 var _flashlight_stage: String = ""
+var _stage_mood: String = ""
 
 
 ## The flashlight config, made on first use.
@@ -25,19 +26,7 @@ func _flashlight_stage_id() -> String:
 
 ## A new course or arena sets everybody's light by its mood (a daylit course starts dark). Server side.
 func _advance_flashlights() -> void:
-	if _watch == null:
-		return
-
-	var cfg := flashlight_conf()
-	var id := _flashlight_stage_id()
-	var moved := id != _flashlight_stage
-	_flashlight_stage = id
-	var everybody := players.values()
-	var due: PackedInt32Array = _watch.unlit(everybody, moved)
-
-	for seat in due:
-		var player: WoPlayer = everybody[seat]
-		player.flashlight = WoFlashlight.starts_on(cfg, id)
+	GSSimWipeoutWatch.game_lights(self)
 
 
 ## A living player on the course or in the arena switches their light. Refused for somebody who is out, watching, and where the config disallows it. Server side.

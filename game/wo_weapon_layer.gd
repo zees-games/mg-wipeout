@@ -52,18 +52,7 @@ func throw_for(player_id: StringName) -> int:
 
 ## A living fighter with a rig and a free slot takes the gun at their feet. Server side.
 func tick() -> void:
-	if drops == null or not drops.is_authority or drops.count() == 0:
-		return
-	for player_id: StringName in drops.players_in_reach(game.players, 0.5, drops.rules.pickup_radius_for(null)):
-		var player: WoPlayer = game.players[player_id]
-		if player.weapons == null or not _may_carry(player):
-			continue
-		var at: Vector3 = player.controller.state.position + Vector3.UP * 0.5
-		var before := _held(player)
-		if drops.take_for(player.weapons.arsenal, at, _entity(player_id)) != 0:
-			for held_id: StringName in _held(player):
-				if not before.has(held_id):
-					picked.emit(player_id, held_id)
+	GSSimWipeoutWatch.floor_weapons(self, game)
 
 
 ## Called as a fighter dies: the gun in hand stays on the floor. Server side.
