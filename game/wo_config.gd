@@ -167,7 +167,7 @@ extends GSConfig
 ## Whether the next course is drawn at random (seeded) rather than taken in order.
 @export var shuffle_courses: bool = true
 
-## The file that says which courses this server ROTATES: `maps.yml` in `cfg/server/addons/gs_map/` of the `--config`
+## The file that says which courses this server ROTATES: `maps.yml` in `cfg/server/addon/gs_map/` of the `--config`
 ## directory (gs-map's `GSMapRotationFile`); the game ships none. Empty rotates every course. A course it leaves out
 ## stays installed but is never drawn, balloted or nominated. Replaces [member shuffle_courses]. `sv_map_rotation_file`.
 @export var map_rotation_file: String = GSMapRotationFile.DEFAULT_STEM
