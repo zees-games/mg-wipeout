@@ -297,7 +297,7 @@ class _Model:
 						break
 				if hit:
 					var inf := _info_at(cells[i])
-					if vn._admits(io, inf) and vn._touches(inf):
+					if GSSimMapVolumes.admits(vn, io, inf) and vn._touches(inf):
 						at = i
 						break
 			if at < 0:

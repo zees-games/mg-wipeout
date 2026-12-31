@@ -46,7 +46,7 @@ func _rejected(game: WoGame, world: GSMapWorld, who: WoPlayer) -> Array:
 	var out: Array = []
 
 	for node: GSMapVolumeNode in world.volumes.nodes:
-		if node.volume.filter != "" and GSMapVolumeNode.TRIGGER_KINDS.has(node.volume.kind) and not node._filter_passes(world.io, body):
+		if node.volume.filter != "" and ["multiple", "once", "teleport", "push", "hurt", "gravity", "soundscape"].has(String(node.volume.kind)) and not GSSimMapVolumes.filter_passes(node, world.io, body):
 			var found := world.io.find(node.volume.filter)
 			var by: String = found[0].classname if not found.is_empty() else "?"
 			out.append("%s %s (%s %s)" % [node.volume.kind, node.volume.targetname if node.volume.targetname != "" else "#%d" % node.volume.entity,

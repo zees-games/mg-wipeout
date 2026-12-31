@@ -475,7 +475,7 @@ func _map_end(game: WoGame, world: GSMapWorld, doc: Dictionary) -> void:
 		# A runner walks at the end from the far side of the finish box: the finish has to end the course before the
 		# map's own end (a teleport, a kill) does, whichever it is. A score the map gives a runner of no team is
 		# reported when its filter turns him away.
-		turned = end["kind"] != "slab" and live and not node._filter_passes(world.io, game.io_body(walker))
+		turned = end["kind"] != "slab" and live and not GSSimMapVolumes.filter_passes(node, world.io, game.io_body(walker))
 		var walked := await _walk_into(game, doc, walker, end["box"])
 		var result: String = walked["why"]
 		var fired: bool = walked["finished"] and not walker.out_for_round
