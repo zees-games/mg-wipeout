@@ -793,8 +793,14 @@ var _round_frame: RefCounted = WoRoundFrame.native
 var _frame_figures := _figures
 var _behaviour := GSWeaponBehaviour
 var _roam_binding := WoBindings.ROAM
+var _free_cam_type := GSSpectatorFreeCam
 var _gun_command := GSWeaponCommand.new()
 var _gun_command_last := GSWeaponCommand.new()
+
+
+func _stamp(command: GSFpsCommand) -> void:
+	if _frame != null and command != null:
+		_frame.stamp_client(self, command)
 
 
 ## Seconds the drawn gun must be quiet before the server's count may overwrite it: longer than a
@@ -873,20 +879,6 @@ func _on_hit(point: Vector3, killed: bool, headshot: bool) -> void:
 	fx.call(&"play_body_hit", point, point - from)
 
 
-func _present_audio(delta: float, at: Vector3) -> void:
-	# The ears are wherever the eyes are, which for somebody who is out is the spectator
-	# camera — so a player watching a team-mate hears what that team-mate hears.
-	if audio != null:
-		audio.listen_from(at)
-		audio.keep_walkers(game.players.values())
-		if audio.ambient != null and game.physics != null:
-			audio.ambient.follow_roof(delta, at, camera.get_world_3d().direct_space_state, game.physics.mask_of([&"world"]))
-
-		# The machinery, from the time the course was drawn at this frame.
-		if game.stage != null and not game.stage.doc.is_empty() and _stage_seconds >= 0.0:
-			var _machines := audio.present_machinery(game.stage, _stage_seconds, at)
-
-
 ## Whether the camera is this player's own eye (first person, not watching anybody).
 func _eye_is_ours() -> bool:
 	return not third_person and not is_spectating()
@@ -921,43 +913,6 @@ func toggle_roam() -> void:
 func is_roaming() -> bool:
 	return game != null and game.spectate != null and player != null \
 		and game.spectate.is_roaming(player.player_id)
-
-
-## One frame of the free camera: the mouse turn folded in, then the movement keys. Seeded
-## from where the camera was on the first frame of a roam, so it starts where the spectator
-## looked. The pose is kept in the manager too, so a later hand-over starts from it.
-func _fly_free_camera() -> Transform3D:
-	if _free_cam == null:
-		_free_cam = GSSpectatorFreeCam.new()
-		_free_cam.rules = game.spectate_rules
-		_free_cam.seed_from(camera.global_transform)
-
-	var sens := deg_to_rad(_sampler.tunables.mouse_sensitivity) if _sampler != null else 0.0025
-	_free_cam.look(Vector2(-_roam_look.x, -_roam_look.y) * sens)
-	_roam_look = Vector2.ZERO
-
-	var move := Vector3.ZERO
-
-	if _pointer_ours() and not _covered():
-		move = Vector3(
-			_strength(&"gs_fps_right") - _strength(&"gs_fps_left"),
-			_strength(&"gs_fps_jump") - _strength(&"gs_fps_crouch"),
-			_strength(&"gs_fps_forward") - _strength(&"gs_fps_back"),
-		)
-
-	var pose := _free_cam.step(
-		move, _held(&"gs_fps_sprint"), _held(&"gs_fps_walk"), get_process_delta_time()
-	)
-	var _kept := game.spectate.manager.move_free(String(player.player_id), pose.origin, pose.basis)
-	return pose
-
-
-static func _strength(action: StringName) -> float:
-	return Input.get_action_strength(action) if InputMap.has_action(action) else 0.0
-
-
-static func _held(action: StringName) -> bool:
-	return InputMap.has_action(action) and Input.is_action_pressed(action)
 
 
 ## The key an action is on, as the player has it bound.

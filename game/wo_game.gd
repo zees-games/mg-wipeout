@@ -1337,6 +1337,7 @@ func course_limit() -> float:
 ## The phase clock and the round check, which run every tick, are gs-sim's.
 static var _clock: RefCounted = GSNativeHooks.make(&"GSSimRoundClock", "no round moves on")
 ## A tick of everybody's guns.
+var _behaviour := GSWeaponBehaviour
 var _turn: RefCounted = GSNativeHooks.make(&"GSSimArmedTurn", "nobody can fire")
 
 
