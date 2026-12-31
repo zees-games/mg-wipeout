@@ -144,33 +144,3 @@ func _register_net_vars() -> void:
 	replicate(&"net_beacon", GSNetVar.Type.BOOL)
 	replicate(&"net_flashlight", GSNetVar.Type.BOOL)
 	replicate(&"net_warp", GSNetVar.Type.UINT).bits(4)
-
-
-func _net_apply_input(input: GSNetInput, _tick: int) -> void:
-	if _work != null:
-		_work.apply_input(self, input)
-
-
-## On the authority the whole game ticks as one (players move, then platforms are stepped, then what landed on what is
-## decided), so the first behaviour through drives the world. A predicting client simulates its one predicted player;
-## everything else is somebody else's answer.
-func _net_simulate(tick: int, delta: float) -> void:
-	if _work != null:
-		_work.simulate(self, tick, delta)
-
-
-## What the simulation left this player as, onto the replicated fields (see [WoSeatWire]).
-func pull() -> void:
-	WoSeatWire.pull(self)
-
-
-## The server's answer, adopted wholesale. On the owner it is the rewind half of
-## reconciliation and the predictor replays every unacknowledged command on top.
-func _net_state_applied(tick: int) -> void:
-	WoSeatWire.applied(self, tick)
-
-
-## Every frame on a remote player. Without this the interpolator's work sits in a property
-## nothing reads and a remote player moves in snapshot-sized steps.
-func _net_interpolated(_tick: int) -> void:
-	WoSeatWire.interpolated(self)
