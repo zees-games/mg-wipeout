@@ -740,37 +740,6 @@ func client_tick(tick: int, command: GSFpsCommand, slot: int = 0, grab: bool = f
 	GSSimWipeoutWatch.tick_client(self, tick, command, slot, grab)
 
 
-func receive_input(peer_id: int, payload: PackedByteArray) -> GSResult:
-	if net == null or not net.is_server:
-		return GSResult.fail(GSError.CODE_FORBIDDEN, "Only the server takes input.")
-
-	if not _player_of_peer.has(peer_id):
-		return GSResult.fail(GSError.CODE_FORBIDDEN, "That peer has no player.")
-
-	if payload.size() <= ACK_BYTES:
-		return GSResult.fail(GSError.CODE_PARSE, "Input packet is too short.")
-
-	net.receive_ack_payload(peer_id, payload.slice(0, ACK_BYTES))
-
-	# A batch: this tick's command and the ones before it (see [constant INPUT_COPIES]).
-	# Copies of ticks already simulated are skipped rather than pushed, or each would count
-	# as a late input; the packet's own tick is always pushed, so a late one still counts.
-	var batch := GSNetInput.read_batch(
-		GSNetReader.new(payload.slice(ACK_BYTES)),
-		func() -> GSNetInput: return WoNetCommand.new()
-	)
-	if batch.is_empty():
-		return GSResult.fail(GSError.CODE_PARSE, "Input packet carries no command.")
-	var buffer := net.input_buffer_for(peer_id)
-	var newest := batch[batch.size() - 1]
-	var pushed := GSResult.success(false)
-	for input in batch:
-		if input != newest and input.tick <= buffer.last_consumed_tick():
-			continue
-		pushed = buffer.push(input)
-	return pushed
-
-
 ## Text for one player: a refusal, a rate limit, a command's reply. To the one who asked, never broadcast: a broadcast
 ## refusal is a punishment announced to everybody.
 func notice(peer_id: int, text: String) -> void:
@@ -780,36 +749,6 @@ func notice(peer_id: int, text: String) -> void:
 ## One routed line to one peer. What [GSGameServices] sends through, via the link.
 func send_chat(peer_id: int, wire: Dictionary) -> void:
 	_tell(peer_id, WoEvents.Kind.CHAT, WoEvents.write_chat(wire))
-
-
-## A voice frame, in whichever direction. Not a [WoEvent]: voice is fifty packets a second and every event here is
-## reliable. It also skips [GSNetManager], whose sealed message set buys nothing for an opaque blob that has its own
-## header and validation in [GSVoicePacket].
-func receive_voice(peer_id: int, payload: PackedByteArray) -> GSResult:
-	if payload.is_empty():
-		return GSResult.fail(GSError.CODE_INVALID, "An empty voice frame.")
-
-	if net != null and net.is_server:
-		if peer_id <= 0 or player_for_peer(peer_id) == 0:
-			# A peer with nobody in the world. Refused rather than relayed: the router
-			# stamps the speaker from this id, so relaying one that belongs to nobody puts
-			# a voice in the game with no name on it.
-			return GSResult.fail(
-				GSError.CODE_FORBIDDEN, "That peer has nobody in the world."
-			)
-
-		# One path or the other, never both: [GSGameModule] assigns `voice_relay_fn` to the services layer, so also
-		# connecting `voice_requested` to the same router relays every frame twice (doubled rate limit, a sequence
-		# the jitter buffer sees go backwards).
-		if voice_relay_fn.is_valid():
-			voice_relay_fn.call(peer_id, payload)
-		else:
-			voice_requested.emit(peer_id, payload)
-
-		return GSResult.success(null)
-
-	voice_arrived.emit(payload)
-	return GSResult.success(null)
 
 
 func _on_request(message: GSNetMessage) -> void:
@@ -1023,25 +962,6 @@ func refresh_player(session_id: int, display_name: String, avatar: GSAvatar) -> 
 	return true
 
 
-## To every peer that has said it is ready, and nobody else. An empty body is dropped, not sent: it means an encoder
-## was handed something already gone, and a zero-length event decodes on the far end as a valid message about nothing.
-func _broadcast(kind: int, body: PackedByteArray) -> void:
-	if net == null or not net.is_server or body.is_empty():
-		return
-
-	for peer_id in _ready_peers.keys():
-		_tell(int(peer_id), kind, body)
-
-
-## One peer, and never zero: `net.send(msg, 0)` is a BROADCAST in gs-net, so passing a missing peer id straight
-## through would send one player's private message to everybody.
-func _tell(peer_id: int, kind: int, body: PackedByteArray) -> void:
-	if peer_id <= 0 or net == null or body.is_empty():
-		return
-
-	net.send(WoEvent.new(kind, body), peer_id)
-
-
 func ask_ready() -> void:
 	_ask(WoEvents.Ask.READY, PackedByteArray([0]))
 
@@ -1074,19 +994,6 @@ func ask_roam() -> void:
 
 func ask_spectate(direction: int) -> void:
 	_ask(WoEvents.Ask.SPECTATE, WoEvents.write_ask_spectate(direction))
-
-
-## Sends one encoded voice packet to the server. Client side.
-func send_voice(payload: PackedByteArray) -> void:
-	if link != null and net != null and not net.is_server:
-		link.send_voice(1, payload)
-
-
-func _ask(kind: int, body: PackedByteArray) -> void:
-	if net == null or net.is_server:
-		return
-
-	net.send(WoRequest.new(kind, body), 1)
 
 
 ## Somebody left: their entity and player go, and the roster says so.

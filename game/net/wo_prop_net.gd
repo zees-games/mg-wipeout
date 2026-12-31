@@ -1,7 +1,5 @@
 extends GSNetBehaviour
 
-const WoSeatWire := preload("wo_seat_wire.gd")
-
 ## What a prop replicates: where it is and how it is turned. Server-authoritative and never predicted: Godot's rigid-
 ## body solver is not reproducible across machines, so a predicted sky of crates would disagree within a second. A
 ## crate drawn about a snapshot behind is the right trade against a wrong one that snaps back.
@@ -23,11 +21,6 @@ func _register_net_vars() -> void:
 	replicate(&"net_rotation", GSNetVar.Type.QUATERNION).bits(9).interpolated()
 
 
-## Authority only: where the body is, onto the replicated fields. Each tick the bridge does it for all of them.
-func pull() -> void:
-	WoSeatWire.on_body_registered(self)
-
-
 ## Whether this body can still be asked where it is. `is_inside_tree` as well as `is_instance_valid`: a round re-lays
 ## the field inside the netcode's loop, and `global_position` on a queued-for-free body logs an error with a backtrace
 ## per body per tick.
@@ -42,32 +35,3 @@ func replicated_position() -> Vector3:
 	return net_position
 
 
-## A mirrored prop, on a snapshot. Written straight to the node: nothing here is predicted,
-## so there is no reconciliation to spoil by moving it.
-func _net_state_applied(_tick: int) -> void:
-	_draw()
-
-
-## Every frame between snapshots. Without this a crate steps at the snapshot rate however
-## smoothly the interpolator did its work — the family's own "produced correctly and
-## consumed by nothing", which has cost gs-net two bugs.
-func _net_interpolated(_tick: int) -> void:
-	_draw()
-
-
-func _draw() -> void:
-	if not _drawable():
-		return
-
-	if identity != null and identity.is_authoritative:
-		return
-
-	prop.global_position = net_position
-	prop.global_basis = Basis(net_rotation)
-
-	# A mirrored body must not be simulated locally too. Freezing is not cosmetic: an unfrozen [RigidBody3D] fights
-	# every position written into it and judders against gravity.
-	var body := prop as RigidBody3D
-
-	if body != null and not body.freeze:
-		body.freeze = true
