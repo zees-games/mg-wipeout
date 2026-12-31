@@ -342,7 +342,7 @@ func _disarm_locally() -> void:
 func _build_hud() -> void:
 	hud = WoHud.new()
 	# The counter reads the gun this player sees (corrected from the server's by gs-sim's `correct`).
-	hud.weapons_fn = func() -> ZeeWeaponRig: return weapons
+	hud.weapons_fn = Callable(self, &"get").bind(&"weapons")
 	hud.name = "Hud"
 	add_child(hud)
 	blurb_label = WoBlurb.new()

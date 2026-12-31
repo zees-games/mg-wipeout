@@ -575,7 +575,7 @@ func _build_killcam() -> void:
 	killcam._figures = _frame_figures
 	killcam.players_fn = func() -> Dictionary: return game.players if game != null else {}
 	killcam.seconds_fn = func() -> float: return game.config.killcam_seconds if game != null else 0.0
-	killcam.camera_mode_fn = func() -> int: return _killcam_camera
+	killcam.camera_mode_fn = Callable(self, &"get").bind(&"_killcam_camera")
 	killcam.world_mask = _level_mask()
 	killcam.over.connect(func(_skipped: bool) -> void: _reveal_winner())
 	add_child(killcam)
