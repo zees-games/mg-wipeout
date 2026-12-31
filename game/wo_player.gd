@@ -402,23 +402,7 @@ func aim_direction() -> Vector3:
 ## together. Each was a separate bug: velocity (arriving still carrying a fall), `teleport` (the drawn view sweeping
 ## the map) and the command (the motor taking the yaw back from one that still said north).
 func place_at(at: Vector3, yaw_degrees: float) -> void:
-	warps += 1
-	GSLog.debug(CHANNEL, "placed", {"player": String(player_id), "at": at, "warps": warps})
-	global_position = at
-	# Put somewhere new, the next knock is a new one: [WoGame] charges a knock at most once a
-	# second, which is about a ram pinning somebody, not about the next obstacle.
-	knock_hurt_tick = -100000
-	# Nor is a placement a fall from wherever they last were: [WoGame] charges a hard landing.
-	air_peak = -INF
-	controller.teleport(at, yaw_degrees, 0.0)
-
-	if sampler != null:
-		sampler.look_at_angles(yaw_degrees, 0.0)
-
-	var facing := GSFpsCommand.new()
-	facing.yaw = yaw_degrees
-	facing.pitch = 0.0
-	controller.apply_command(facing)
+	GSSimWipeoutHands.place_player(self, at, yaw_degrees)
 
 
 ## Back to the start of a round: nothing crossed, nothing finished, nothing held.

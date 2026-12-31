@@ -2,9 +2,6 @@ extends "wo_game_runners.gd"
 
 ## What a map's own logic does to people on a course: hurts, falls, teleports, pushes, uses and shots.
 
-const WoNative := preload("wo_native.gd")
-const IO_BODY_HOOKS: PackedStringArray = ["io_body"]
-
 const DIED_FELL := &"fell"
 const DIED_STRUCK := &"struck"
 
@@ -32,8 +29,6 @@ var _io_bodies: Array[Variant] = []
 var _hurt_grace: Dictionary[Variant, Variant] = {}
 ## player id -> the [method io_body] a tick's step reuses. The volumes keep the bodies in them, never writing one.
 var _io_kept: Dictionary[Variant, Variant] = {}
-## Whether a developer's own [method io_body] is asked every tick: 1 or 0, -1 before the first look.
-var _io_body_own := -1
 ## Where each protected body stood when its volumes were last tested: one that has not moved is in the same ones.
 var _hurt_grace_at: Dictionary[Variant, Variant] = {}
 
@@ -47,35 +42,8 @@ func can_be_harmed(player_id: StringName) -> bool:
 
 ## Once a tick, after everybody moved: the map's entity logic and volumes see who is where.
 func _step_io() -> void:
-	if stage == null or stage.io == null or not authoritative:
-		return
-
-	_io_bodies.clear()
-
-	if _hands == null:
-		return
-	if _io_body_own < 0:
-		_io_body_own = int(WoNative.overridden(self, "wo_game_io.gd", IO_BODY_HOOKS, "io bodies"))
-	if _io_kept.size() > players.size():
-		_io_kept.clear()
-
-	if phase == Phase.COURSE:
-		if _io_body_own == 1:
-			_on_bodies_asked()
-		else:
-			_hands.bodies(players.values(), _io_kept, _io_bodies)
-
-	if not _hurt_grace.is_empty():
-		_hands.release(players, _hurt_grace, _hurt_grace_at)
-
-	stage.io.step(_tick, _io_bodies)
-
-
-## A developer's own [method io_body] answers for everybody on the course.
-func _on_bodies_asked() -> void:
-	for player: WoPlayer in players.values():
-		if player.is_alive() and not player.watching and not player.finished:
-			_io_bodies.append(io_body(player))
+	if _hands != null:
+		_hands.map_step(self)
 
 
 ## The body a map's volumes and filters see for [param player]. On no Source team (0): a map's team filter then
@@ -88,118 +56,36 @@ func io_body(player: WoPlayer) -> Dictionary:
 ## The grab key as "use" on a course that runs its map's entities: an edge, and the first mover
 ## the player's eyes meet within reach is pressed (a button, a door).
 func _use_io() -> void:
-	if stage == null or stage.io == null or not authoritative or phase != Phase.COURSE:
-		return
-
-	var space := get_world_3d().direct_space_state if get_world_3d() != null else null
-
-	if space == null or _hands == null:
-		return
-
-	var everybody: Array[Variant] = players.values()
-	var pressed: PackedInt64Array = _hands.uses(everybody, space, IO_USE_REACH)
-
-	for i in range(0, pressed.size(), 2):
-		var mover := stage.io.mover_of(pressed[i + 1])
-
-		if mover != null:
-			io_log["uses"] = int(io_log["uses"]) + 1
-			var _used := stage.io.world.io.use(mover.index, String((everybody[pressed[i]] as WoPlayer).player_id))
+	if _hands != null:
+		_hands.map_use(self)
 
 
 ## Spawn protection from the hurt volumes round [param player]'s feet, for as long as it stays in them.
 func _protect_from_hurts(player: WoPlayer) -> void:
-	_hurt_grace.erase(player.player_id)
-	_hurt_grace_at.erase(player.player_id)
-
-	if stage == null or stage.io == null or not authoritative:
-		return
-
-	var feet := player.controller.state.position
-	var tall := player.controller.tunables.stand_height if player.controller.tunables != null else 1.8
-	var held: Dictionary
-
-	for node: GSMapVolumeNode in stage.io.world.volumes.nodes:
-		if node.volume.kind == "hurt" and node.entity != null and node.volume.touches_column(feet, tall):
-			held[node.entity] = node
-
-	if not held.is_empty():
-		_hurt_grace[player.player_id] = held
+	if _hands != null:
+		_hands.protect(self, player)
 
 
 func _io_damage(body: Variant, amount: float, _kind: String, attacker: Variant) -> void:
-	var player := body as WoPlayer
-
-	if player != null and _hurt_grace.has(player.player_id) and (_hurt_grace[player.player_id] as Dictionary).has(attacker):
-		return
-
-	if player == null or player.health == null or not authoritative or stage == null \
-			or not stage.is_course() or phase != Phase.COURSE or player.finished or not player.is_alive() or amount <= 0.0:
-		return
-
-	io_log["hurts"] = int(io_log["hurts"]) + 1
-
-	# A volume that kills is the water's rule, so a one-life course puts the body out and any
-	# other sends it back to its checkpoint, whether or not health is on.
-	if amount >= player.health.max_health:
-		_fell(player)
-		return
-
-	var _charged := _hurt_on_course(player, amount, DIED_STRUCK, Vector3.ZERO)
+	if _hands != null and body is WoPlayer:
+		_hands.map_damage(self, body, amount, attacker)
 
 
 func _io_move(body: Variant, motion: Variant) -> void:
-	var player := body as WoPlayer
-
-	if player == null or not authoritative or player.finished or not player.is_alive():
-		return
-
-	if motion is Transform3D:
-		io_log["teleports"] = int(io_log["teleports"]) + 1
-		io_teleported.append({"body": player, "to": (motion as Transform3D).origin})
-
-		if io_teleported.size() > 64:
-			io_teleported.pop_front()
-
-		var heading := rad_to_deg((motion as Transform3D).basis.get_euler().y)
-		player.place_at((motion as Transform3D).origin, heading)
-		return
-
-	if motion is Vector3:
-		io_log["pushes"] = int(io_log["pushes"]) + 1
-		var state := player.controller.state
-		var push: Vector3 = motion
-		state.velocity.x = push.x
-		state.velocity.z = push.z
-
-		if push.y > 0.1:
-			state.velocity.y = push.y
-			state.mode = GSFpsState.Mode.AIR
+	if _hands != null and body is WoPlayer:
+		_hands.map_motion(self, body, motion)
 
 
 func _io_event(kind: String, data: Dictionary) -> void:
-	io_events.append({"kind": kind, "data": data})
-
-	if io_events.size() > 64:
-		io_events.pop_front()
+	if _hands != null:
+		_hands.map_event(self, kind, data)
 
 
 ## Takes [param amount] of a player's health on the course once the shared checks pass: authority, a course in play,
 ## health on, alive, not yet across. The health they had BEFORE rides in the damage's context, because the death is
 ## decided from it ([method decide_death]). True when charged.
 func _hurt_on_course(player: WoPlayer, amount: float, why: StringName, direction: Vector3) -> bool:
-	if not authoritative or not config.health_enabled or amount <= 0.0 or stage == null \
-			or not stage.is_course() or phase != Phase.COURSE or combat == null \
-			or player.health == null or not player.is_alive() or player.finished:
-		return false
-
-	var hurt := GSDamage.make(0, player.entity_id, amount, null)
-	hurt.point = player.controller.state.position
-	hurt.direction = direction
-	hurt.tick = _tick
-	hurt.context = {"why": why, "health_before": player.health.health}
-	var _applied := combat.apply_damage(hurt)
-	return true
+	return _hands != null and _hands.hurt_course(self, player, amount, why, direction)
 
 
 func _fell(player: WoPlayer) -> void:

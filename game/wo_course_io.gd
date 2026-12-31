@@ -104,12 +104,7 @@ func begin(tick: int) -> void:
 ## Server, once a tick after the players moved: advance the logic and the volumes. [param bodies]
 ## are [GSMapVolumes] body dictionaries.
 func step(tick: int, bodies: Array) -> void:
-	if world == null or not authoritative or base == NO_BASE:
-		return
-
-	world.step(bodies)
-	_mirror()
-	_posed = tick
+	GSSimWipeoutHands.step_io(self, tick, bodies)
 
 
 ## What the map's entities say about where a body can go and what opens by touch.
@@ -122,13 +117,7 @@ func links() -> GSBotLinks:
 ## Both ends, before a body moves on [param tick]: movers where the server had them when it
 ## simulated that tick. The server posed them at the end of the last tick; a client works it out.
 func pose_at(tick: int) -> void:
-	if world == null or authoritative or base == NO_BASE or tick == _posed:
-		return
-
-	_posed = tick
-	world.io.now = tick - base - 2
-	world.io.advance(1)
-	_mirror()
+	GSSimWipeoutHands.pose_io(self, tick)
 
 
 ## A client takes one message the server sent for this stage.
@@ -150,14 +139,7 @@ func apply(msg: Dictionary) -> void:
 ## The displacement of whoever stands on [param collider], carried as the mover under it moves
 ## from the pose of `tick` to the next, or zero when it is not a mover's.
 func carry(collider: int, at: Vector3, tick: int) -> Vector3:
-	var mover: GSMapMoverNode = _movers.get(collider)
-
-	if mover == null or base == NO_BASE or not mover.alive:
-		return Vector3.ZERO
-
-	var now := mover.pose_delta(tick - base, rate)
-	var before := mover.pose_delta(tick - base - 1, rate)
-	return (now * before.affine_inverse()) * at - at
+	return GSSimWipeoutHands.ride_io(self, collider, at, tick)
 
 
 ## The mover whose model carries the body [param collider], or null.
