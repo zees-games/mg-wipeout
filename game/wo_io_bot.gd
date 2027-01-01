@@ -80,6 +80,7 @@ func path_to(from: Vector3) -> PackedVector3Array:
 
 
 ## Sets [param command]'s heading, movement and jump for one stand-in that is no player, for the suites.
+# hot-script: rules steers one stand-in for the suites. Per-tick work here: WRITE IT IN RUST.
 func steer(feet: Vector3, grounded: bool, tick: int, player_id: StringName, command: GSFpsCommand) -> void:
 	_on_asks(_mind.steer(feet, grounded, tick, player_id, command))
 

@@ -1998,7 +1998,7 @@ func _drive_bots() -> void:
 
 
 ## The stock death reactions plus this game's [constant FLING]. One list for both ends.
-static func death_reactions() -> GSPlayerDeathReactions:
+static func death_reactions() -> GSPlayerDeathReactions:  # hot-script: rules runs on a death or at setup. Per-tick work here: WRITE IT IN RUST.
 	var out := GSPlayerDeathReactions.stock()
 	var fling := GSPlayerDeathReaction.new()
 	fling.id = FLING
@@ -2019,7 +2019,7 @@ static func death_reactions() -> GSPlayerDeathReactions:
 
 ## How wild a knockout is, 0 to 1, from the fraction of health the player had BEFORE the blow:
 ## 0 at or above [member WoConfig.knockout_fling_below] (or with the flight off), 1 at no health.
-func fling_wildness(health_before: float) -> float:
+func fling_wildness(health_before: float) -> float:  # hot-script: rules runs on a death or at setup. Per-tick work here: WRITE IT IN RUST.
 	var below := config.knockout_fling_below
 	if below <= 0.0 or config.player_health <= 0.0:
 		return 0.0
@@ -2032,7 +2032,7 @@ func fling_wildness(health_before: float) -> float:
 ## The fall a death gets: gs-player-char's reaction rule over the server's weights, seeded from the player and the
 ## tick, with the killing weapon's def (zee's sniper and launcher always throw the body). A course knockout at low
 ## health is a flight ([constant FLING]): the lower the health the blow found, the harder the push.
-func decide_death(player: WoPlayer, damage: GSDamage) -> GSPlayerDeath:
+func decide_death(player: WoPlayer, damage: GSDamage) -> GSPlayerDeath:  # hot-script: rules runs on a death. Per-tick work here: WRITE IT IN RUST.
 	if _weapon_defs.is_empty():
 		_weapon_defs = ZeeWeaponPack.table()
 	var direction := damage.direction

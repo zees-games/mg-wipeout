@@ -426,6 +426,7 @@ func is_alive() -> bool:
 
 
 ## Draws [member beacon] at [param at]. Client side; see mg-smash-copter's `present_beacon`.
+# hot-script: hook made and taken away once per beacon; each frame is native in rounds/bodies.rs. Per-tick work here: WRITE IT IN RUST.
 func present_beacon(delta: float, at: Vector3, local_view: bool) -> bool:
 	if not beacon or not is_alive():
 		if beacon_marker != null:
