@@ -352,6 +352,7 @@ func _load_baseline(player_id: StringName) -> void:
 
 ## The key a player's numbers are filed under. Asked of [member durable_key_fn] once, then
 ## remembered; see the class note.
+# hot-script: rules runs on an event: called once when it happens, not per tick. Per-tick work here: WRITE IT IN RUST.
 func _key(player_id: StringName) -> StringName:
 	if _keys.has(player_id):
 		return _keys[player_id]
