@@ -248,7 +248,7 @@ func _volume_section(game: WoGame, world: GSMapWorld, doc: Dictionary, runner: W
 			await _steps(game, 1)
 
 			var inside := (pushed["node"] as GSMapVolumeNode).inside.has(String(pusher.player_id))
-			tried_pushes += " [%s at %s inside %s pushes %d->%d, body now %s, volume on %s]" % [(pushed["node"] as GSMapVolumeNode).volume.targetname, pushed["centre"], inside, pushes_before, int(game.io_log["pushes"]), pusher.controller.state.position, (pushed["node"] as GSMapVolumeNode).active()]
+			tried_pushes += " [%s at %s inside %s pushes %d->%d, body now %s, volume on %s]" % [(pushed["node"] as GSMapVolumeNode).volume.targetname, pushed["centre"], inside, pushes_before, int(game.io_log["pushes"]), pusher.controller.state.position, GSSimMapVolumes.is_active(pushed["node"])]
 
 			if inside and int(game.io_log["pushes"]) > pushes_before:
 				moved = true
