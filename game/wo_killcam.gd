@@ -146,11 +146,6 @@ func _on_started(_kill: Dictionary) -> void:
 	GSLog.info(CHANNEL, "final killcam", killcam.describe())
 
 
-# hot-script: rules runs when the stage or the final replay is set up. Per-tick work here: WRITE IT IN RUST.
-func _animate(posed: Array) -> void:
-	GSHumanoidFigureBatch.animate_all(posed[1], posed[2], posed[3])
-
-
 func _on_finished(skipped: bool) -> void:
 	for n: Variant in _hidden:
 		if is_instance_valid(n):
