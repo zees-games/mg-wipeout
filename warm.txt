@@ -437,8 +437,6 @@ addons/gs_net/wire/gs_net_writer.gd
 addons/gs_physics/core/gs_physics_layer.gd
 addons/gs_physics/core/gs_physics_layout.gd
 addons/gs_player_char/core/gs_humanoid_actions.gd
-addons/gs_player_char/core/gs_humanoid_anim_override.gd
-addons/gs_player_char/core/gs_humanoid_clip_families.gd
 addons/gs_player_char/core/gs_humanoid_clips.gd
 addons/gs_player_char/core/gs_humanoid_look.gd
 addons/gs_player_char/core/gs_humanoid_pose_math.gd
