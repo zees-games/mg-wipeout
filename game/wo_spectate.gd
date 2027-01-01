@@ -18,7 +18,8 @@ const FREEZE_CAM_SECONDS := 1.5
 ## seeing, so the camera goes back up over the point they left.
 const DROP_CAM_RISE := 6.0
 
-## Which of the two overview cameras is the final death's. See [method set_overviews].
+## Which of the two overview cameras is the final death's. The fixed camera is chosen natively from the game's phase
+## unless `fixed_index_fn` is set. See [method set_overviews].
 const OVERVIEW_FIELD := 0
 const OVERVIEW_SHOWDOWN := 1
 
@@ -27,12 +28,6 @@ var players: Dictionary = {}
 
 ## player id -> team id. Also the world's own.
 var sides: Dictionary = {}
-
-## [code]() -> int[/code], the world's phase. See [method camera_for].
-var phase_fn: Callable = Callable()
-
-## [code](phase) -> bool[/code]: whether a phase is the final death's.
-var in_showdown_fn: Callable = Callable()
 
 
 func _init() -> void:
@@ -45,7 +40,6 @@ func _init() -> void:
 	prefer_own_side = true
 	guard_roam = true
 	name_fn = _name_of
-	fixed_index_fn = _overview_for
 
 
 func _channel() -> String:
@@ -94,16 +88,6 @@ func on_spawned(player_id: StringName) -> void:
 ## Call AFTER the world has dropped them, so the replacement is not the leaver.
 func on_left(player_id: StringName) -> void:
 	left(String(player_id))
-
-
-## The fixed camera is chosen by the phase on both ends: which of the two is right is a fact about the round.
-func _overview_for(_key: String) -> int:
-	var showdown := false
-
-	if phase_fn.is_valid() and in_showdown_fn.is_valid():
-		showdown = bool(in_showdown_fn.call(int(phase_fn.call())))
-
-	return OVERVIEW_SHOWDOWN if showdown else OVERVIEW_FIELD
 
 
 @warning_ignore("native_method_override")

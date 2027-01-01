@@ -555,9 +555,6 @@ func _build_spectate() -> void:
 	spectate.name = "Spectate"
 	spectate.players = players
 	spectate.sides = sides
-	spectate.phase_fn = func() -> int: return phase
-	spectate.in_showdown_fn = func(p: int) -> bool:
-		return p == Phase.HANDOVER or p == Phase.FINALE
 	spectate.authoritative = authoritative
 	spectate.tick_rate = tick_rate
 	spectate.rules = spectate_rules
