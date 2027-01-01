@@ -523,7 +523,7 @@ func _test_free_roam_crosses() -> void:
 	# hands over to the stand-in after its second or so.
 	var me: WoPlayer = _server_game.players[key]
 	me.watching = true
-	spectate.on_died(key, stand_key, false, Vector3(0, 2, 0), 0.0, _tick)
+	spectate.call(&"on_died", key, stand_key, false, Vector3(0, 2, 0), 0.0, _tick)
 	await _steps(SERVER_TICK_RATE * 4)
 	_check(spectate.is_spectating(key) and not spectate.is_roaming(key),
 		"a watcher starts on a player, not in a free camera", str(spectate.mode_of(key)))

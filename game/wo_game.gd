@@ -2077,7 +2077,8 @@ func _on_player_died(player: WoPlayer, damage: GSDamage) -> void:
 	# Spectating and progress BEFORE gs-match: `report_kill` can end the round inside the
 	# call, and a kill counted after that is counted in no round. mg-smash-copter's finding.
 	if spectate != null and authoritative:
-		spectate.on_died(
+		spectate.call(
+			&"on_died",
 			player.player_id, by, why == DIED_FELL,
 			damage.point if damage.point != Vector3.ZERO else player.global_position,
 			stage.water_height() + 8.0, _tick

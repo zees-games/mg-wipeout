@@ -795,7 +795,7 @@ func _test_free_roam() -> void:
 	_check(game.spectate_rules.roaming_permitted() and game.spectate.manager.rules == game.spectate_rules,
 		"the game's rules allow roaming and are the manager's own")
 	a.watching = true
-	game.spectate.on_died(id, b.player_id, false, Vector3(0, 2, 0), 0.0, 0)
+	game.spectate.call(&"on_died", id, b.player_id, false, Vector3(0, 2, 0), 0.0, 0)
 	game.spectate.manager.set_mode(String(id), GSSpectatorView.Mode.CHASE)
 	_check(game.spectate.can_roam(id), "somebody who is out may roam")
 	_check(game.spectate.toggle_roam(id).ok and game.spectate.is_roaming(id), "the key enters the free camera")
