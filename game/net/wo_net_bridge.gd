@@ -1,6 +1,6 @@
 extends "wo_net_toys.gd"
 
-const Death := GSPlayerDeath
+var Death: Variant = GSPlayerDeath
 const CHAT_KINDS := GSChatMessage.KIND_NAMES
 const WoEvent := preload("wo_event.gd")
 const WoEvents := preload("wo_events.gd")
