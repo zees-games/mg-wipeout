@@ -255,6 +255,7 @@ static func sound_recipes() -> Dictionary:
 	}
 
 
+# hot-script: rules runs when a sound is baked, placed or started. Per-tick work here: WRITE IT IN RUST.
 static func _placed(
 	id: StringName,
 	max_distance: float,

@@ -36,20 +36,24 @@ func clear(keep_toys: bool = false) -> void:
 
 
 ## Whether [param feet] are in a `kill` piece: a drowning as the water's, for a pit with a floor.
+# hot-script: hook the native tick asks it only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func in_kill(feet: Vector3) -> bool:
 	return _zone_at(Zone.KILL, feet) >= 0
 
 
 ## Where a teleport pad under [param feet] sends a runner: `[position, heading]`, or empty.
+# hot-script: hook the native tick asks it only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func teleport_at(feet: Vector3) -> Array[Variant]:
 	return _sent[_zone_at(Zone.TELEPORT, feet)]
 
 
 ## Which checkpoint volume [param feet] is inside, or -1.
+# hot-script: hook the native tick asks it only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func checkpoint_at(feet: Vector3) -> int:
 	return _zone_at(Zone.CHECKPOINT, feet)
 
 
+# hot-script: hook the native tick asks it only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func in_finish(feet: Vector3) -> bool:
 	return _zone_at(Zone.FINISH, feet) >= 0
 

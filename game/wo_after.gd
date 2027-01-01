@@ -14,7 +14,7 @@ var _seated: Array[Variant] = []
 
 
 ## The after-move of [param players] on [param stage] from inside a player's own tick.
-# native-twin: GSSimWipeoutAfter.run
+# native-twin: GSSimWipeoutAfter.single
 func run(players: Array[Variant], stage: WoCourse, tick: int) -> void:
 	if _native == null or stage == null or not is_instance_valid(stage):
 		return
@@ -24,7 +24,7 @@ func run(players: Array[Variant], stage: WoCourse, tick: int) -> void:
 
 ## The world's walk, whole: who moves, the keys, one walk by gs-player-controller's roster rows, and the after-moves.
 ## Nobody moves without the addon's rows or gs-sim.
-# native-twin: GSSimWipeoutAfter.step
+# native-twin: GSSimWipeoutAfter.step_roster
 func step_roster(stage: WoCourse, players: Dictionary[Variant, Variant], tick: int, delta: float) -> void:
 	if _native == null or _rows == null or players.is_empty():
 		return
@@ -33,6 +33,7 @@ func step_roster(stage: WoCourse, players: Dictionary[Variant, Variant], tick: i
 
 
 ## Somebody came or went: everybody's row again.
+# hot-script: rules runs when somebody joins or leaves. Per-tick work here: WRITE IT IN RUST.
 func roster_changed(movers: Array[Variant]) -> void:
 	_seated = movers
 	if _rows == null:

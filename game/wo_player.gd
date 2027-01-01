@@ -338,7 +338,7 @@ func simulate(tick: int, delta: float) -> void:
 
 
 ## The keys of the player at this machine, onto the controller.
-# native-twin: GSSimWipeoutAfter.keys
+# native-twin: GSSimWipeoutAfter.read_player
 func read_keys(delta: float) -> void:
 	# While the gate settles the body under its cover the keys are off but the body still
 	# falls and lands (a neutral command), and the sampler is left unread so a mouse turn

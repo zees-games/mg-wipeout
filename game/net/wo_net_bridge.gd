@@ -519,6 +519,7 @@ func _register_toys() -> void:
 
 ## Client, on TOYS: a mirror for every id at once. A client must know every entity a snapshot
 ## carries, as gs-net stops reading at the first unknown one. Paired with this end's toys by index.
+# hot-script: rules runs on an event: join, leave, prop or map change. Per-tick work here: WRITE IT IN RUST.
 func _receive_toys(reader: GSNetReader) -> void:
 	var told := WoEvents.read_toys(reader)
 	if bool(told["ok"]):

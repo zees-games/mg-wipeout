@@ -74,7 +74,7 @@ func is_playing() -> bool:
 
 ## Records this frame, after every body is presented; while the replay runs it records only
 ## while the killcam waits for the frames after the kill.
-# native-twin: GSSimRoundReplay.record
+# native-twin: GSSimWipeoutView.replay_frame
 func frame() -> void:
 	if _view != null:
 		GSSimWipeoutView.replay_frame(self)
@@ -146,6 +146,7 @@ func _on_started(_kill: Dictionary) -> void:
 	GSLog.info(CHANNEL, "final killcam", killcam.describe())
 
 
+# hot-script: rules runs when the stage or the final replay is set up. Per-tick work here: WRITE IT IN RUST.
 func _animate(posed: Array) -> void:
 	GSHumanoidFigureBatch.animate_all(posed[1], posed[2], posed[3])
 

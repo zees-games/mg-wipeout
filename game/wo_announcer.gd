@@ -147,6 +147,7 @@ func on_round_over(won: bool, decided: bool) -> void:
 
 
 ## Ten seconds are left: gs-sim, which watches the clock and writes the big screens, calls this once a course.
+# hot-script: rules runs on a player, entity or button event. Per-tick work here: WRITE IT IN RUST.
 func hurry() -> void:
 	_hurried = true
 	if audio != null:

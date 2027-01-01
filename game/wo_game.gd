@@ -611,6 +611,7 @@ func _refresh_overviews() -> void:
 
 
 ## Puts somebody in the world. [param wanted_team] is a team id, or 0 to be placed.
+# hot-script: rules runs on a player, entity or button event. Per-tick work here: WRITE IT IN RUST.
 func add_player(
 	player_id: StringName,
 	display_name: String,
@@ -780,6 +781,7 @@ func _side_for_new_player(wanted: int) -> int:
 	return smallest + 1
 
 
+# hot-script: rules runs on a player, entity or button event. Per-tick work here: WRITE IT IN RUST.
 func remove_player(player_id: StringName) -> void:
 	if not players.has(player_id):
 		return
@@ -1741,7 +1743,7 @@ func weapon_command_for(player: WoPlayer) -> GSWeaponCommand:
 	return player.weapon_command
 
 
-# native-twin: GSSimArmedTurn.run_course
+# native-twin: GSSimWipeoutWatch.game_weapons
 func _advance_weapons() -> void:
 	GSSimWipeoutWatch.game_weapons(self)
 

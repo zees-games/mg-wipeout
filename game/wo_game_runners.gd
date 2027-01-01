@@ -6,10 +6,12 @@ const Runners := preload("wo_runners.gd")
 
 
 ## The node overrides these two, so this layer reads its exports without declaring them.
+# hot-script: hook the native runner tick reads the values itself; this is the override point. Per-tick work here: WRITE IT IN RUST.
 func _cfg() -> WoConfig:
 	return null
 
 
+# hot-script: hook the native runner tick reads the values itself; this is the override point. Per-tick work here: WRITE IT IN RUST.
 func _rate() -> int:
 	return 1
 
@@ -43,6 +45,7 @@ func _build_io_bot(io: Object, tunables: GSFpsTunables) -> void:
 ## Everybody still racing or home, in race order: the finished by place, then by checkpoint,
 ## then by how far along the route they are. What the HUD's place and the announcer's leader
 ## read; on a client from the positions it draws. Watchers and an arena give an empty list.
+# hot-script: hook the native tick asks it only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func race_order() -> Array[StringName]:
 	if stage == null or not stage.is_course():
 		return []

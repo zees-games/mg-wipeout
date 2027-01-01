@@ -460,6 +460,7 @@ static func _number(value: float) -> String:
 
 ## One cvar, its default taken from the configuration rather than written twice: a literal default is a second copy of
 ## what `defaults < JSON < environment < argv` decided, and would reset an operator's own setting when written back.
+# hot-script: rules runs at setup, on a setting change or on a command. Per-tick work here: WRITE IT IN RUST.
 func _tunable(
 	cvar_name: String, current: float, description: String, apply: Callable
 ) -> void:

@@ -415,7 +415,7 @@ func _avatar_figure(peer_id: int) -> Object:
 	return who.figure.person if who != null and who.figure != null else null
 
 
-func _adopt(candidate: WoPlayer) -> void:  # hot-script: wiring once per adopted player, not per tick
+func _adopt(candidate: WoPlayer) -> void:  # hot-script: rules wiring once per adopted player, not per tick. Per-tick work here: WRITE IT IN RUST.
 	if candidate == null or player == candidate:
 		return
 
@@ -849,6 +849,7 @@ func is_roaming() -> bool:
 
 
 ## The roam key's bound text, for the spectator line. Set when it can change: on adopting a player and on a setting.
+# hot-script: rules runs on a player, entity or button event. Per-tick work here: WRITE IT IN RUST.
 func _name_roam_key() -> void:
 	if game == null or game.spectate == null:
 		return
@@ -898,6 +899,7 @@ static func _make_frame_figures() -> RefCounted:
 ## Everything a frame draws that a tick does not: the netcode's interpolation (nothing else calls
 ## `interpolate_frame`), every body, every beacon. Returns bodies shown. Static so the net suite drives exactly this.
 ## [param first_person] hides their own body; [param alpha] is the fraction through the tick (-1: from the engine).
+# hot-script: hook the native tick asks it only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 static func present_frame(
 	p_net: GSNetManager,
 	p_game: WoGame,

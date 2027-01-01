@@ -103,6 +103,7 @@ func _make_hazard_reach(piece: Dictionary[Variant, Variant]) -> float:
 ## The velocity an obstacle throws a player standing at [param feet] with, on [param tick], or
 ## zero. [param crouched] shortens the capsule (ducking a high arm); [param limits] is
 ## `[minimum speed, maximum speed, lift]`, from the configuration.
+# hot-script: hook the native runner tick reads the values itself; this is the override point. Per-tick work here: WRITE IT IN RUST.
 func knock(feet: Vector3, crouched: bool, tick: int, limits: Vector3) -> Vector3:
 	var native: Variant = hazards_native()
 	return native.knock(feet, crouched, tick, limits) if native != null else Vector3.ZERO

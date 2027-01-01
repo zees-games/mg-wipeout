@@ -130,6 +130,7 @@ static func _w() -> GSNetWriter:
 	return GSNetWriter.new()
 
 
+# hot-script: rules runs on an event: join, leave, prop or map change. Per-tick work here: WRITE IT IN RUST.
 static func write_hello(
 	player_id: int,
 	tick_rate: int,
@@ -192,6 +193,7 @@ static func read_stage(r: GSNetReader) -> Dictionary:
 ## A join, or a change to who somebody is: name, side, avatar. The avatar is the document (JSON, capped at [constant
 ## AVATAR_BYTES]), not a skin index, which would make a slot added later need a new wire. Appended, never inserted: a
 ## field before it would move the team for readers of the old layout.
+# hot-script: rules runs on an event: join, leave, prop or map change. Per-tick work here: WRITE IT IN RUST.
 static func write_join(
 	player_id: int, net_id: int, display_name: String, team: int,
 	avatar: GSAvatar = null
@@ -246,6 +248,7 @@ static func read_player(r: GSNetReader) -> int:
 
 ## Something the world has put out: a prop. [param vehicle] is always false in this game;
 ## the bit stays so the encoder is mg-smash-copter's, which already has both ends checked.
+# hot-script: rules runs on an event: join, leave, prop or map change. Per-tick work here: WRITE IT IN RUST.
 static func write_prop(
 	net_id: int, kind_id: StringName, at: Vector3, vehicle: bool
 ) -> PackedByteArray:

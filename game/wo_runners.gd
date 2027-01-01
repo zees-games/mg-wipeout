@@ -40,6 +40,7 @@ static func _make_mind(entity_id: int) -> Array[Variant]:
 
 
 ## Stage construction writes the static route and the random keys before the first tick.
+# hot-script: rules runs when the stage or the final replay is set up. Per-tick work here: WRITE IT IN RUST.
 func prepare(game: Node3D) -> void:
 	if _native != null:
 		_on_due(game)
