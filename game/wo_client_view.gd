@@ -246,7 +246,7 @@ func _clear_pickups() -> void:
 ## Builds a view model for this player's own hands when they pick a weapon up. Drawn, never
 ## decided (`authority` is false): the server owns every shot, and a gun that never deploys,
 ## reloads or kicks cannot be told from one that is not ready.
-func _arm_locally(weapon_id: StringName = &"") -> void:
+func _arm_locally(weapon_id: StringName = &"") -> void:  # hot-script: rules not on a traced tick path (events, setup or a script override). Per-tick work here: WRITE IT IN RUST.
 	if player == null:
 		return
 

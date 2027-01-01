@@ -403,7 +403,7 @@ func _start_workbench(world: WoGame) -> void:
 	workbench.restart_round_fn = func(_args: Variant) -> GSResult:
 		world.start()
 		return GSResult.success("round restarted")
-	workbench.permit_fn = func(actor: Variant, flag: String) -> bool:
+	workbench.permit_fn = func(actor: Variant, flag: String) -> bool:  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 		return admin_permit.is_valid() and actor is String and bool(admin_permit.call(actor, flag))
 	workbench.account_permit_fn = workbench.permit_fn
 	for set: GSProfileSet in world.config_binder.profile_sets():
@@ -543,7 +543,7 @@ func _build_vote(world: WoGame) -> void:
 	vote.name = "CourseVote"
 	vote.commands_spec_fn = world.rotation_commands
 	vote.in_rotation_fn = func(id: StringName) -> bool: return world.catalogue.in_rotation(id)
-	vote.maps_fn = func() -> Array:
+	vote.maps_fn = func() -> Array:  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 		var out: Array = []
 
 		# The game's own courses only: the Workshop's come from the source's own follow, which
@@ -565,7 +565,7 @@ func _build_vote(world: WoGame) -> void:
 			var _said: Variant = chat.call("announce", line, WoServices.CH_ALL)
 		elif server != null:
 			server.broadcast_message(line)
-	vote.is_admin_fn = func(voter: StringName) -> bool:
+	vote.is_admin_fn = func(voter: StringName) -> bool:  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 		var session: GSClientSession = server.session_by_userid(String(voter).to_int()) if server != null else null
 		return session != null and session.has_permission(GSAdminFlags.CHANGEMAP)
 	vote.ballot_fn = func(state: Dictionary) -> void:
@@ -578,7 +578,7 @@ func _build_vote(world: WoGame) -> void:
 			server.send_notice(session, GSNotice.make(
 				&"", "", float(state.get("seconds", -1.0)), COURSE_BALLOT_TOPIC, data
 			))
-	vote.people_fn = func(voter: StringName) -> Dictionary:
+	vote.people_fn = func(voter: StringName) -> Dictionary:  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 		var session: GSClientSession = server.session_by_userid(String(voter).to_int()) if server != null else null
 
 		if session == null:
@@ -693,7 +693,7 @@ func _wire_progress(world: WoGame) -> void:
 	# Filed under gs-game's stable per-server key (guests too), so it outlives the connection
 	# and a restart; see [WoProgress].
 	if world.progress != null:
-		world.progress.durable_key_fn = func(id: StringName) -> String:
+		world.progress.durable_key_fn = func(id: StringName) -> String:  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 			var session: GSClientSession = server.session_by_userid(WoNetBridge.session_of(id)) \
 				if server != null else null
 			return String(stats_feed.key_for(session)) if session != null and stats_feed != null else ""

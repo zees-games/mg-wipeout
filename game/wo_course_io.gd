@@ -44,7 +44,7 @@ func build(spec: Dictionary, p_stage_id: StringName, hooks: Dictionary, p_author
 	authoritative = p_authoritative
 	rate = p_rate
 	var wired := hooks.duplicate()
-	wired["send_fn"] = func(peer: Variant, msg: Dictionary) -> void:
+	wired["send_fn"] = func(peer: Variant, msg: Dictionary) -> void:  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 		var sent := msg.duplicate()
 		sent["stage"] = String(stage_id)
 		sent["base"] = base

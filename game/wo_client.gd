@@ -572,7 +572,7 @@ func _build_killcam() -> void:
 	killcam.name = "FinalKillcam"
 	killcam._client = self
 	killcam._figures = _frame_figures
-	killcam.players_fn = func() -> Dictionary: return game.players if game != null else {}
+	killcam.players_fn = func() -> Dictionary: return game.players if game != null else {}  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 	killcam.seconds_fn = func() -> float: return game.config.killcam_seconds if game != null else 0.0
 	killcam.camera_mode_fn = Callable(self, &"get").bind(&"_killcam_camera")
 	killcam.world_mask = _level_mask()

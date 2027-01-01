@@ -23,7 +23,7 @@ var players_fn: Callable = Callable()
 var seconds_fn: Callable = func() -> float: return 7.0
 
 ## Seconds, monotonic. Injected by a test.
-var now_fn: Callable = func() -> float: return Time.get_ticks_usec() / 1000000.0
+var now_fn: Callable = func() -> float: return Time.get_ticks_usec() / 1000000.0  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 
 ## Nodes hidden while the replay runs (the HUD): anything with `visible`.
 var hide_while_playing: Array = []
@@ -33,7 +33,7 @@ var killcam: GSKillcam = null
 var camera: Camera3D = null
 
 ## Where the camera sits ([enum GSKillViewRules.Camera]): the server's `mp_killview_camera`.
-var camera_mode_fn: Callable = func() -> int: return GSKillViewRules.Camera.EYE
+var camera_mode_fn: Callable = func() -> int: return GSKillViewRules.Camera.EYE  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 
 ## Layers the camera boom stops against.
 var world_mask: int = 1
