@@ -457,11 +457,11 @@ func _build_combat() -> void:
 	# them would make everybody everybody's team mate and nobody could hurt anybody.
 	combat.resolver = GSDamageResolver.with_rules(rules)
 	combat.resolver.hit_groups = GSHitGroup.defaults()
-	combat.resolver.team_of = GSSimDamageGates.side_of.bind(self)
+	combat.resolver.team_of = GSSimStatic.of(&"GSSimDamageGates", &"side_of").bind(self)
 
 	# gs-game's "still loading": the one place every hurt passes, so a covered seat is neither hurt nor eliminated,
 	# and the final death counts the living from health. An admin's slay or slap passes.
-	combat.resolver.adjust = GSSimDamageGates.covered.bind(self)
+	combat.resolver.adjust = GSSimStatic.of(&"GSSimDamageGates", &"covered").bind(self)
 
 	# `add_child` IS the setup; calling it again doubled every boot line. See mg-smash-copter.
 	add_child(combat)

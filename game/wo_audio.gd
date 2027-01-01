@@ -283,7 +283,7 @@ func setup() -> GSResult:
 
 	var _steps := setup_footsteps(&"foam")
 	steps.default_gear = &"light"
-	steps.gear_of = GSSimWipeoutView.gear_of
+	steps.gear_of = GSSimStatic.of(&"GSSimWipeoutView", &"gear_of")
 	var _beds := setup_beds(&"amb_outdoor")
 	var _moods := setup_moods(WoAmbience.DEFAULT_MOOD, WoAmbience.make_rules(), &"amb_outdoor")
 	ambient.prefix_moods = WoAmbience.PREFIX_MOODS

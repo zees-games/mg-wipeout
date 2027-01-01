@@ -166,7 +166,7 @@ func _game_load() -> GSResult:
 	)
 
 	# gs-game's "still loading": a seat behind its client's cover is neither hurt, eliminated nor counted across.
-	world.harm_gate = GSSimDamageGates.seat_harmed.bind(self)
+	world.harm_gate = GSSimStatic.of(&"GSSimDamageGates", &"seat_harmed").bind(self)
 
 	# gs-server's GSBotQuota: `bot_quota` means the same on every server; the default is this
 	# game's `minimum_players` in fill mode, and `wo_bots` stays the switch.

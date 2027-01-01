@@ -693,7 +693,7 @@ func _build_camera() -> void:
 	# figures rather than queried: a hull is off while mp_solidplayers is 0, which is when the fade is needed.
 	_fade = GSCameraFade.new()
 	_fade.name = "Fade"
-	_fade.bodies_fn = GSSimSides.fade_bodies.bind(self)
+	_fade.bodies_fn = GSSimStatic.of(&"GSSimSides", &"fade_bodies").bind(self)
 	camera.add_child(_fade)
 
 	if not game.view_rules.changed.is_connected(_on_view_rules_changed):

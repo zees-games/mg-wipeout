@@ -58,8 +58,8 @@ func build(client: Node, parent: Node, sampler: GSFpsSampler, rules: GSMobileRul
 	if rules != null:
 		controls.rules = rules
 	controls.setup(sampler, layout())
-	controls.live_fn = GSSimWipeoutView.touch_live.bind(client)
-	controls.crosshair_fn = GSSimWipeoutView.touch_crosshair.bind(client)
+	controls.live_fn = GSSimStatic.of(&"GSSimWipeoutView", &"touch_live").bind(client)
+	controls.crosshair_fn = GSSimStatic.of(&"GSSimWipeoutView", &"touch_crosshair").bind(client)
 	controls.button_pressed.connect(func(id: StringName) -> void: route(id, true, handlers))
 	controls.button_released.connect(func(id: StringName) -> void: route(id, false, handlers))
 	parent.add_child(controls)
