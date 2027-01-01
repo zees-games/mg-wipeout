@@ -166,11 +166,7 @@ func _game_load() -> GSResult:
 	)
 
 	# gs-game's "still loading": a seat behind its client's cover is neither hurt, eliminated nor counted across.
-	world.harm_gate = func(player_id: StringName) -> bool:
-		if bridge == null:
-			return true
-		var peer := int((bridge as WoNetBridge).peer_for_player(WoNetBridge.session_of(player_id)))
-		return peer <= 0 or can_peer_be_harmed(peer)
+	world.harm_gate = GSSimDamageGates.seat_harmed.bind(self)
 
 	# gs-server's GSBotQuota: `bot_quota` means the same on every server; the default is this
 	# game's `minimum_players` in fill mode, and `wo_bots` stays the switch.
